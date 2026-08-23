@@ -68,13 +68,24 @@ def _render_registry_jsx(entries: list[dict]) -> str:
     )
     map_lines = "\n".join(f"    {e['id']}: {e['component']}," for e in entries)
 
+    meta_lines = "\n".join(
+        f"    {{ id: '{e['id']}', ...({e['component']}.pluginMeta || {{}}) }},"
+        for e in entries
+    ) 
+
     return (
         f"{_HEADER}\n"
         f"{imports}\n\n"
         f"// Registry of all available UI plugins\n"
         f"export const UI_PLUGINS = {{\n"
         f"{map_lines}\n"
-        f"}};\n"
+        f"}};\n\n"
+        f"// Plugin metadata (label/icon) for the toolbar, collected from each\n"
+        f"// component's own `pluginMeta` static property - do not hand-edit,\n"
+        f"// add/change pluginMeta on the component itself instead.\n"
+        f"export const PLUGIN_META = [\n"
+        f"{meta_lines}\n"
+        f"];\n"
     )
 
 

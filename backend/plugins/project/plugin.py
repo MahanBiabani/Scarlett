@@ -7,7 +7,7 @@ from pathlib import Path
 class ProjectManager:
     def __init__(self, workspace_root: str):
         self.workspace_root = Path(workspace_root)
-        self.projects_dir = self.workspace_root / "projects"
+        self.projects_dir = self.workspace_root
         self.current_project = "temp"
         
         # Ensure projects root exists

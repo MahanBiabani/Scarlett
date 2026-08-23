@@ -1,5 +1,5 @@
-import React from 'react';
-import { Mic, MicOff, Settings, Power, Video, VideoOff, Hand } from 'lucide-react';
+import React, { useState } from 'react';
+import { Mic, MicOff, Settings, Power, Video, VideoOff, Hand, Plus } from 'lucide-react';
 
 // Core, always-present system controls. Plugin launcher buttons are appended
 // dynamically below based on `toolbarPlugins` - nothing plugin-specific is
@@ -19,8 +19,9 @@ const ToolsModule = ({
     // List of { id, label, icon } for the plugins currently pinned to the
     // toolbar (see pluginRegistry.PLUGIN_META + the picker in SettingsWindow).
     toolbarPlugins = [],
-    // Set/array of plugin ids that currently have an open window, so we can
-    // highlight their button the same way the fixed buttons highlight.
+    allPlugins = [],
+    toolbarPluginIds = [],
+    setToolbarPluginIds,
     openPluginIds = [],
     // (id) => void - toggles that plugin's window open/closed.
     onTogglePlugin,
@@ -29,6 +30,7 @@ const ToolsModule = ({
     position,
     onMouseDown
 }) => {
+    const [showPluginPicker, setShowPluginPicker] = useState(false);
     return (
         <div
             id="tools"
@@ -36,9 +38,9 @@ const ToolsModule = ({
             className={`absolute px-6 py-3 transition-all duration-200 
                         backdrop-blur-xl bg-black/40 border border-white/10 shadow-2xl rounded-2xl`}
             style={{
-                right: position.x,
-                bottom: position.y,
-                transform: 'translate(-40%, 520%) rotate(90deg)',
+                left: position.x,
+                top: position.y,
+                transform: 'translate(-50%, -50%) rotate(90deg)',
                 pointerEvents: 'auto'
             }}
         >
@@ -109,8 +111,7 @@ const ToolsModule = ({
                 {/* Plugin launcher buttons - fully data-driven. Each plugin
                     supplies its own icon/label via `pluginMeta` on the
                     component (see pluginRegistry.jsx); this list is just
-                    whichever ones the user pinned (max MAX_TOOLBAR_PLUGINS,
-                    see SettingsWindow's toolbar picker). */}
+                    whichever ones the user pinned via SettingsWindow's picker. */}
                 {toolbarPlugins.map(({ id, label, icon: Icon }) => {
                     if (!Icon) return null;
                     const isOpen = openPluginIds.includes(id);
@@ -129,6 +130,53 @@ const ToolsModule = ({
                         </button>
                     );
                 })}
+                <div className="relative" style={{ transform: 'rotate(-90deg)' }}>
+                    <button
+                        onClick={() => setShowPluginPicker(v => !v)}
+                        title="Manage toolbar shortcuts"
+                        className={`p-3 rounded-full border-2 transition-all duration-300 ${showPluginPicker
+                            ? 'border-cyan-400 bg-cyan-400/10 text-cyan-400 hover:bg-cyan-400/20 shadow-[0_0_15px_rgba(34,211,238,0.3)]'
+                            : 'border-cyan-900 text-cyan-700 hover:border-cyan-500 hover:text-cyan-500'
+                            } `}
+                    >
+                        <Plus size={24} />
+                    </button>
+
+                    {showPluginPicker && (
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-3 w-52 max-h-64 overflow-y-auto backdrop-blur-xl bg-black/80 border border-cyan-900/50 rounded-xl shadow-2xl p-2 z-50">
+                            <div className="text-[10px] text-cyan-400 uppercase tracking-wider px-1 pb-2 opacity-80">
+                                Toolbar Shortcuts
+                            </div>
+                            {allPlugins.length === 0 && (
+                                <p className="text-[10px] text-gray-500 italic px-1">No plugins available.</p>
+                            )}
+                            {allPlugins.map(({ id, label }) => {
+                                const isPinned = toolbarPluginIds.includes(id);
+                                return (
+                                    <label
+                                        key={id}
+                                        className="flex items-center justify-between text-xs text-red-100/80 px-2 py-1.5 rounded hover:bg-white/5 cursor-pointer"
+                                    >
+                                        <span>{label}</span>
+                                        <input
+                                            type="checkbox"
+                                            checked={isPinned}
+                                            onChange={() => {
+                                                if (!setToolbarPluginIds) return;
+                                                setToolbarPluginIds(
+                                                    isPinned
+                                                        ? toolbarPluginIds.filter(p => p !== id)
+                                                        : [...toolbarPluginIds, id]
+                                                );
+                                            }}
+                                            className="accent-cyan-500"
+                                        />
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
             </div>
         </div>
     );

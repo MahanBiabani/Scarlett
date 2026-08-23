@@ -11,7 +11,7 @@ import SettingsWindow from './components/SettingsWindow';
 import ConfirmationPopup from './components/ConfirmationPopup';
 
 // Import Plugin Registry
-import { UI_PLUGINS, PLUGIN_META, DEFAULT_TOOLBAR_PLUGINS, MAX_TOOLBAR_PLUGINS } from './pluginRegistry';
+import { UI_PLUGINS, PLUGIN_META } from './pluginRegistry';
 
 import { Mic, MicOff, Settings, X, Minus, Power, Video, VideoOff, Hand, Printer, Clock } from 'lucide-react';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
@@ -61,18 +61,17 @@ function App() {
     // ====================== state جدید برای مدیریت پلاگین‌ها ======================
     const [activeWindows, setActiveWindows] = useState({});
 
-    // Which plugins the user has pinned to the toolbar (max MAX_TOOLBAR_PLUGINS).
+    // Which plugins the user has pinned to the toolbar.
     // Persisted locally so the choice survives restarts; configurable from
-    // SettingsWindow's "Toolbar Shortcuts" picker. Falls back to the same
-    // 5 plugins the toolbar used to hardcode, so default behavior is unchanged.
+    // SettingsWindow's "Toolbar Shortcuts" picker.
     const [toolbarPluginIds, setToolbarPluginIds] = useState(() => {
         try {
             const saved = JSON.parse(localStorage.getItem('toolbar_plugins'));
             if (Array.isArray(saved) && saved.length > 0) {
-                return saved.filter(id => UI_PLUGINS[id]).slice(0, MAX_TOOLBAR_PLUGINS);
+                return saved.filter(id => UI_PLUGINS[id]);
             }
         } catch (e) { /* ignore malformed localStorage value */ }
-        return DEFAULT_TOOLBAR_PLUGINS;
+        return [];
     });
 
     useEffect(() => {
@@ -91,7 +90,7 @@ function App() {
         video: { x: 40, y: 80 },
         visualizer: { x: window.innerWidth / 2, y: window.innerHeight / 2 - 150 },
         chat: { x: window.innerWidth / 2, y: window.innerHeight / 2 + 100 },
-        tools: { x: 0, y: 0 },
+        tools: { x: 60, y: window.innerHeight / 2 },
         cmd: { x: 280, y: window.innerHeight / 2 }
     });
 
@@ -151,7 +150,8 @@ function App() {
         const centerElements = () => {
             const width = window.innerWidth;
             const height = window.innerHeight;
-            const toolsCenterY = height - 100;
+            const toolsLeftX = 60;
+            const toolsCenterY = height / 2;
             const gap = 20;
             let vizH = 400, chatH = 250;
             const topBarHeight = 60;
@@ -176,7 +176,7 @@ function App() {
                 ...prev,
                 visualizer: { x: width / 2, y: vizY },
                 chat: { x: width / 2, y: chatY },
-                tools: { x: width / 2, y: toolsCenterY }
+                tools: { x: toolsLeftX, y: toolsCenterY }
             }));
         };
 
@@ -685,6 +685,9 @@ function App() {
                         onTogglePower={togglePower} onToggleMute={toggleMute} onToggleVideo={toggleVideo}
                         onToggleSettings={() => setShowSettings(!showSettings)} onToggleHand={() => setIsHandTrackingEnabled(!isHandTrackingEnabled)}
                         toolbarPlugins={toolbarPluginMeta}
+                        allPlugins={PLUGIN_META}
+                        toolbarPluginIds={toolbarPluginIds}
+                        setToolbarPluginIds={setToolbarPluginIds}
                         openPluginIds={Object.keys(activeWindows)}
                         onTogglePlugin={togglePlugin}
                         activeDragElement={activeDragElement} position={elementPositions.tools}
