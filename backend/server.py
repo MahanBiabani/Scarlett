@@ -190,7 +190,7 @@ async def connect(sid, environ):
         await sio.emit('auth_frame', {'image': frame_b64})
 
     # Initialize Authenticator if not already done
-    if authenticator is None:
+    if authenticator is None and SETTINGS.get("face_auth_enabled", False):
         authenticator = FaceAuthenticator(
             reference_image_path="reference.jpg",
             on_status_change=on_auth_status,
@@ -198,7 +198,7 @@ async def connect(sid, environ):
         )
     
     # Check if already authenticated or needs to start
-    if authenticator.authenticated:
+    if authenticator and authenticator.authenticated:
         await sio.emit('auth_status', {'authenticated': True})
     else:
         # Check Settings for Auth
