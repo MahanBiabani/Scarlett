@@ -22,11 +22,14 @@ if sys.version_info < (3, 11, 0):
 from core.audio_io import AudioIOMixin
 from core.video_io import VideoIOMixin
 
-MODEL = "models/gemini-2.5-flash-native-audio-preview-12-2025"
+MODEL = "gemini-3.8-live"
 DEFAULT_MODE = "camera"
 
 load_dotenv()
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+client = genai.Client(
+    api_key=os.getenv("GEMINI_API_KEY"),
+    http_options=types.HttpOptions(api_version="v1beta"),
+)
 
 NAME = os.getenv("USER_NAME")
 KNOWN_AS = os.getenv("USER_KNOWN_AS")
@@ -40,7 +43,7 @@ from core.tool_dispatcher import ToolDispatcher
 _tool_registry = load_plugins()
 
 tools = [
-    {'google_search': {}},
+    # {'google_search': {}},
     {"function_declarations": _tool_registry.function_declarations()},
 ]
 
