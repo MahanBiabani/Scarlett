@@ -300,7 +300,7 @@ class AudioLoop(AudioIOMixin, VideoIOMixin):
         # lives here rather than being plugin-owned.
         from plugins.project.plugin import ProjectManager
         current_dir = os.path.dirname(os.path.abspath(__file__))
-        project_root = os.getenv("PROJECTS_FOLDER") or f'{os.path.dirname(current_dir)} / "projects"'
+        project_root = os.getenv("PROJECTS_FOLDER") or os.path.join(os.path.dirname(current_dir), "projects")
         self.project_manager = ProjectManager(project_root)
 
     def emit(self, event, data=None):
