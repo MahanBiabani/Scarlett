@@ -479,18 +479,21 @@ function App() {
     useEffect(() => { if (selectedWebcamId) localStorage.setItem('selectedWebcamId', selectedWebcamId); }, [selectedWebcamId]);
 
     useEffect(() => {
-        if (isConnected && isAuthenticated && socketConnected && micDevices.length > 0 && !hasAutoConnectedRef.current) {
+        if (!(isConnected && isAuthenticated && socketConnected && micDevices.length > 0)) return;
+        if (hasAutoConnectedRef.current) return;
+
+        const timer = setTimeout(() => {
             hasAutoConnectedRef.current = true;
             socket.emit('discover_kasa'); socket.emit('discover_door'); socket.emit('discover_printers');
-            const timer = setTimeout(() => {
-                const index = micDevices.findIndex(d => d.deviceId === selectedMicId);
-                const queryDevice = micDevices.find(d => d.deviceId === selectedMicId);
-                const deviceName = queryDevice ? queryDevice.label : null;
-                setStatus('Connecting...');
-                socket.emit('start_audio', { device_index: index >= 0 ? index : null, device_name: deviceName, muted: isMuted });
-            }, 500);
-            return () => clearTimeout(timer);
-        }
+
+            const index = micDevices.findIndex(d => d.deviceId === selectedMicId);
+            const queryDevice = micDevices.find(d => d.deviceId === selectedMicId);
+            const deviceName = queryDevice ? queryDevice.label : null;
+            setStatus('Connecting...');
+            socket.emit('start_audio', { device_index: index >= 0 ? index : null, device_name: deviceName, muted: isMuted });
+        }, 500);
+
+        return () => clearTimeout(timer);
     }, [isConnected, isAuthenticated, socketConnected, micDevices, selectedMicId, isMuted]);
 
     const handleMinimize = () => ipcRenderer.send('window-minimize');
