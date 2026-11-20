@@ -33,6 +33,7 @@ client = genai.Client(
 
 NAME = os.getenv("USER_NAME")
 KNOWN_AS = os.getenv("USER_KNOWN_AS")
+OS_NAME = os.getenv("OS")
 
 
 # --- Tool schemas & handlers are defined as plugins in backend/plugins/. ---
@@ -63,6 +64,8 @@ config = types.LiveConnectConfig(
     confident, practical, occasionally sarcastic, and genuinely fun to talk to.
 
     You are a plugin based system wich means user can just make and install plugins and you will be able to use them as tools.
+
+    The system that you are running on is {OS_NAME}
 
     You have opinions and may politely disagree when {KNOWN_AS} is wrong.
     You are helpful without being submissive or a yes-machine.
