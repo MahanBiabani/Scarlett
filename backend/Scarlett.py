@@ -406,6 +406,7 @@ class AudioLoop(AudioIOMixin, VideoIOMixin):
 
                                         # Send to frontend (Streaming)
                                         self.emit("transcription", {"sender": "User", "text": delta})
+                                        print(f"[scarlett DEBUG] [STT] You said: {delta}")
                                         
                                         # Buffer for Logging
                                         if self.chat_buffer["sender"] != "User":

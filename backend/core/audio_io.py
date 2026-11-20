@@ -13,13 +13,19 @@ import asyncio
 import base64
 import math
 import struct
+import sys
 import time
+
+from google.genai import types
 
 from .audio_config import FORMAT, CHANNELS, SEND_SAMPLE_RATE, RECEIVE_SAMPLE_RATE, CHUNK_SIZE, pya
 
 # VAD (voice activity detection) tuning
-VAD_THRESHOLD = 800        # Adjust based on mic sensitivity (800 is conservative for 16-bit)
+VAD_THRESHOLD = 400        # Adjust based on mic sensitivity (lower = more sensitive)
 SILENCE_DURATION = 0.5     # Seconds of silence before considering the user "done speaking"
+
+# How many consecutive read failures we tolerate before giving up and telling the UI.
+MAX_CONSECUTIVE_READ_ERRORS = 20
 
 
 class AudioIOMixin:
@@ -45,59 +51,121 @@ class AudioIOMixin:
         self._latest_image_payload = {"mime_type": "image/jpeg", "data": b64_data}
 
     async def send_realtime(self):
+        """Streams mic audio / video frames to Gemini Live via send_realtime_input()."""
         while True:
             msg = await self.out_queue.get()
-            await self.session.send(input=msg, end_of_turn=False)
+            mime = msg.get("mime_type", "")
+            data = msg["data"]
+
+            try:
+                if mime.startswith("audio/"):
+                    await self.session.send_realtime_input(
+                        audio=types.Blob(data=data, mime_type=f"audio/pcm;rate={SEND_SAMPLE_RATE}")
+                    )
+                elif mime.startswith("image/"):
+                    if isinstance(data, str):  # send_frame() stores base64 text
+                        data = base64.b64decode(data)
+                    await self.session.send_realtime_input(
+                        video=types.Blob(data=data, mime_type=mime)
+                    )
+            except Exception as e:
+                print(f"[scarlett] [ERR] Failed to send realtime input: {e}")
+                raise
 
     def _resolve_input_device_index(self):
-        """Resolves the mic to use: by name, then by index, then default."""
-        if self.input_device_name:
-            print(f"[scarlett] Attempting to find input device matching: '{self.input_device_name}'")
+        """Resolves the mic to use: by name only. The numeric device_index
+        coming from the frontend is a browser enumerateDevices() position,
+        not a PyAudio device index — the two numbering schemes are unrelated,
+        so input_device_index is intentionally never used to open the stream."""
+        name = (self.input_device_name or "").strip()
+
+        if name:
+            print(f"[scarlett] Attempting to find input device matching: '{name}'")
             count = pya.get_device_count()
             for i in range(count):
                 try:
                     info = pya.get_device_info_by_index(i)
                     if info['maxInputChannels'] > 0:
-                        name = info.get('name', '')
-                        if self.input_device_name.lower() in name.lower() or name.lower() in self.input_device_name.lower():
-                            print(f"   Candidate {i}: {name}")
-                            print(f"[scarlett] Resolved input device '{self.input_device_name}' to index {i} ({name})")
+                        dev_name = info.get('name', '')
+                        if name.lower() == dev_name.lower():
+                            print(f"[scarlett] Resolved input device '{name}' to index {i} ({dev_name})")
                             return i
                 except Exception:
                     continue
-            print(f"[scarlett] Could not find device matching '{self.input_device_name}'. Checking index...")
+            print(f"[scarlett] Could not find exact match for '{name}'. Using system default.")
+        else:
+            print("[scarlett] No usable device name provided. Using system default.")
 
-        if self.input_device_index is not None:
-            try:
-                resolved = int(self.input_device_index)
-                print(f"[scarlett] Requesting Input Device Index: {resolved}")
-                return resolved
-            except ValueError:
-                print(f"[scarlett] Invalid device index '{self.input_device_index}', reverting to default.")
-
-        print("[scarlett] Using Default Input Device")
         return None
 
-    async def listen_audio(self):
-        mic_info = pya.get_default_input_device_info()
-        resolved_input_device_index = self._resolve_input_device_index()
+    def _candidate_input_indices(self):
+        """Ordered list of PyAudio input devices to try opening.
+
+        1. The device the user picked in the UI (exact name match), if any.
+        2. On Linux: the sound servers (pipewire, pulse, default). Raw ALSA
+           'hw:' devices usually reject 16 kHz ('Invalid sample rate') or are
+           busy because Electron already holds the mic; the sound servers
+           resample and can be shared.
+        3. PortAudio's own default input device.
+        """
+        candidates = []
+
+        resolved = self._resolve_input_device_index()
+        if resolved is not None:
+            candidates.append(resolved)
+
+        if sys.platform.startswith("linux"):
+            for wanted in ("pipewire", "pulse", "default"):
+                for i in range(pya.get_device_count()):
+                    try:
+                        info = pya.get_device_info_by_index(i)
+                    except Exception:
+                        continue
+                    if info.get("maxInputChannels", 0) > 0 and info.get("name", "").lower() == wanted:
+                        candidates.append(i)
 
         try:
-            self.audio_stream = await asyncio.to_thread(
-                pya.open,
-                format=FORMAT,
-                channels=CHANNELS,
-                rate=SEND_SAMPLE_RATE,
-                input=True,
-                input_device_index=resolved_input_device_index if resolved_input_device_index is not None else mic_info["index"],
-                frames_per_buffer=CHUNK_SIZE,
-            )
-        except OSError as e:
-            print(f"[scarlett] [ERR] Failed to open audio input stream: {e}")
-            print("[scarlett] [WARN] Audio features will be disabled. Please check microphone permissions.")
+            candidates.append(pya.get_default_input_device_info()["index"])
+        except Exception as e:
+            print(f"[scarlett] [WARN] No default input device from PortAudio: {e}")
+
+        # De-duplicate while preserving order.
+        seen = set()
+        ordered = []
+        for c in candidates:
+            if c not in seen:
+                seen.add(c)
+                ordered.append(c)
+        return ordered
+
+    async def listen_audio(self):
+        stream = None
+
+        for idx in self._candidate_input_indices():
+            try:
+                stream = await asyncio.to_thread(
+                    pya.open,
+                    format=FORMAT,
+                    channels=CHANNELS,
+                    rate=SEND_SAMPLE_RATE,
+                    input=True,
+                    input_device_index=idx,
+                    frames_per_buffer=CHUNK_SIZE,
+                )
+                print(f"[scarlett] Using input device index {idx}")
+                break
+            except OSError as e:
+                print(f"[scarlett] [WARN] Could not open input device {idx}: {e}")
+
+        if stream is None:
+            print("[scarlett] [ERR] No usable microphone found. Audio input is disabled.")
+            self.emit("error", {"msg": "Microphone could not be opened. Check the server log."})
             return
 
+        self.audio_stream = stream
+
         kwargs = {"exception_on_overflow": False} if __debug__ else {}
+        consecutive_errors = 0
 
         while True:
             if self.paused:
@@ -106,6 +174,7 @@ class AudioIOMixin:
 
             try:
                 data = await asyncio.to_thread(self.audio_stream.read, CHUNK_SIZE, **kwargs)
+                consecutive_errors = 0
 
                 if self.out_queue:
                     await self.out_queue.put({"data": data, "mime_type": "audio/pcm"})
@@ -113,7 +182,12 @@ class AudioIOMixin:
                 await self._run_vad(data)
 
             except Exception as e:
+                consecutive_errors += 1
                 print(f"Error reading audio: {e}")
+                if consecutive_errors >= MAX_CONSECUTIVE_READ_ERRORS:
+                    print("[scarlett] [ERR] Too many consecutive audio read errors. Stopping audio input.")
+                    self.emit("error", {"msg": "Microphone stopped responding. Toggle power to restart."})
+                    return
                 await asyncio.sleep(0.1)
 
     async def _run_vad(self, data):

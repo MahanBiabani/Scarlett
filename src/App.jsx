@@ -238,7 +238,14 @@ function App() {
     const startMicVisualizer = async (deviceId) => {
         stopMicVisualizer();
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    deviceId: { exact: deviceId },
+                    autoGainControl: false,
+                    noiseSuppression: false,
+                    echoCancellation: false,
+                },
+            });
             audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)();
             analyserRef.current = audioContextRef.current.createAnalyser();
             analyserRef.current.fftSize = 64;
