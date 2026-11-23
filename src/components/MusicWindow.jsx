@@ -18,8 +18,10 @@ const MusicWindow = ({
     const [track, setTrack] = useState({
         title: "No Track Selected",
         artist: "Unknown Artist",
+        album: "",
         thumb: null
     });
+    const [thumbError, setThumbError] = useState(false);
 
     const [isPlaying, setIsPlaying] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
@@ -35,9 +37,11 @@ const MusicWindow = ({
         const handleMusicState = (data) => {
             if (!data) return;
 
+            setThumbError(false);
             setTrack({
                 title: data.title || "No Track Selected",
                 artist: data.artist || "Unknown Artist",
+                album: data.album || "",
                 thumb: data.thumb
             });
 
@@ -164,14 +168,12 @@ const MusicWindow = ({
                         ${isPlaying ? "scale-[1.02]" : ""}
                     `}
                 >
-                    {track.thumb ? (
+                    {track.thumb && !thumbError ? (
                         <img
                             src={track.thumb}
                             alt={track.title}
                             className="w-full h-full object-cover"
-                            onError={(e) => {
-                                e.target.style.display = 'none';
-                            }}
+                            onError={() => setThumbError(true)}
                         />
                     ) : (
                         <div className="w-full h-full flex items-center justify-center bg-zinc-800">
@@ -186,7 +188,7 @@ const MusicWindow = ({
                         {track.title}
                     </div>
                     <div className="text-white/50 text-xs truncate w-[240px]">
-                        {track.artist}
+                        {track.artist}{track.album ? ` — ${track.album}` : ""}
                     </div>
                     <div className="text-[11px] text-purple-300 mt-1">
                         {formatTime(currentTime)} / {formatTime(duration)}
@@ -242,13 +244,6 @@ const MusicWindow = ({
             </div>
         </div>
     );
-};
-
-// Toolbar metadata: lets the toolbar render this plugin's launcher icon
-// without App.jsx having to hardcode anything about MusicWindow.
-MusicWindow.pluginMeta = {
-    label: "Music Player",
-    icon: Music,
 };
 
 export default MusicWindow;

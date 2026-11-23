@@ -1,8 +1,34 @@
-# Music plugin
+# Music Plugin (Navidrome)
 
-Tools: `search_music`, `play_music`, `control_music`.
+Streams music from a running **Navidrome** server via the Subsonic REST API.
 
-- When a tool needs a filesystem path, use the full path, not a relative one.
-- Prefer `play_music` directly when the exact track/path is already known; use `search_music` first only when it isn't.
-- Don't make the user manually navigate folders when the needed info is already available from a previous search or memory.
-- `control_music` handles playback control (pause/resume/skip/volume etc. - check its parameters for the exact action names).
+## Environment variables (backend/.env)
+
+```
+NAVIDROME_URL=http://localhost:4533
+NAVIDROME_USER=your_username
+NAVIDROME_PASS=your_password
+```
+
+## Tools
+
+| Tool | When to use |
+|---|---|
+| `search_songs_music` | User wants a specific song by name |
+| `search_albums_music` | User wants an album by name or artist |
+| `play_song_music` | Play one song — pass the `id` from search results |
+| `play_album_music` | Play a full album — pass the `id` from search results |
+| `control_music` | Pause / unpause / next / previous |
+
+## Typical flow
+
+1. User: *" Play Eminem"*
+2. Call `search_songs_music` **and/or** `search_albums_music` with query `"Eminem"`.
+3. Pick the best match and call `play_song_music` or `play_album_music` with its `id`.
+4. Never ask the user to provide an ID — always search first.
+
+## Notes
+
+- `control_music` actions: `"pause"`, `"unpause"`, `"next"`, `"previous"`.
+- The frontend receives `music_state` and `music_tick` Socket.IO events automatically.
+- Cover art is served directly from Navidrome — no local file access needed.
