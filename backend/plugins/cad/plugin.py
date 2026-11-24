@@ -12,7 +12,7 @@ load_dotenv()
 
 class CadAgent:
     def __init__(self, on_thought=None, on_status=None):
-        self.client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+        self.client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options=types.HttpOptions(api_version="v1beta"))
         # Using Gemini 2.5 Pro for thinking/streaming support
         self.model = "gemini-2.5-flash"  # <-- This is the correct model name for Gemini Pro with thinking and streaming support
         self.on_thought = on_thought  # Callback for streaming thoughts 
