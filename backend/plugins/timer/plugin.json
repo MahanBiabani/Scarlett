@@ -1,0 +1,11 @@
+{
+    "id": "timer",
+    "name": "Timers & Reminders",
+    "version": "1.2.0",
+    "description": "Countdown timers and clock-time reminders with a system HUD at the top of the screen.",
+    "author": "Scarlett",
+    "frontend": [],
+    "python_dependencies": [],
+    "npm_dependencies": {},
+    "permissions": []
+}

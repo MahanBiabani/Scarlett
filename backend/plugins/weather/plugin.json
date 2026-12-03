@@ -1,0 +1,16 @@
+{
+    "id": "weather",
+    "name": "Weather",
+    "version": "1.0.0",
+    "description": "Current weather and short daily forecasts via OpenWeatherMap.",
+    "author": "Scarlett",
+    "frontend": [],
+    "python_dependencies": [
+        "requests",
+        "python-dotenv"
+    ],
+    "npm_dependencies": {},
+    "permissions": [
+        "network"
+    ]
+}
