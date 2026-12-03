@@ -9,7 +9,9 @@ import DoorWindow from './components/DoorWindow.jsx';
 import PrinterWindow from './components/PrinterWindow.jsx';
 import BrowserWindow from './components/BrowserWindow.jsx';
 import ChessWindow from './components/ChessWindow.jsx';
+import MemoryWindow from './components/MemoryWindow.jsx';
 
+// Registry of all available UI plugins
 export const UI_PLUGINS = {
     music: MusicWindow,
     cad: CadWindow,
@@ -18,8 +20,12 @@ export const UI_PLUGINS = {
     printer: PrinterWindow,
     browser: BrowserWindow,
     chess: ChessWindow,
+    memory: MemoryWindow,
 };
 
+// Plugin metadata (label/icon) for the toolbar, collected from each
+// component's own `pluginMeta` static property - do not hand-edit,
+// add/change pluginMeta on the component itself instead.
 export const PLUGIN_META = [
     { id: 'music', ...(MusicWindow.pluginMeta || {}) },
     { id: 'cad', ...(CadWindow.pluginMeta || {}) },
@@ -28,4 +34,5 @@ export const PLUGIN_META = [
     { id: 'printer', ...(PrinterWindow.pluginMeta || {}) },
     { id: 'browser', ...(BrowserWindow.pluginMeta || {}) },
     { id: 'chess', ...(ChessWindow.pluginMeta || {}) },
+    { id: 'memory', ...(MemoryWindow.pluginMeta || {}) },
 ];

@@ -9,6 +9,7 @@ import CmdWindow from './components/CmdWindow';
 import AuthLock from './components/AuthLock';
 import SettingsWindow from './components/SettingsWindow';
 import ConfirmationPopup from './components/ConfirmationPopup';
+import TimerHUD from './components/TimerHUD';
 
 // Import Plugin Registry
 import { UI_PLUGINS, PLUGIN_META } from './pluginRegistry';
@@ -650,11 +651,15 @@ function App() {
                 </div>
             </div>
 
+            {/* System timer HUD: always mounted, appears on its own when a
+                timer is running. Never a draggable plugin window. */}
+            <TimerHUD socket={socket} />
+
             {/* Main Content */}
             <div className="flex-1 relative z-10 flex flex-col items-center justify-center">
                 <Visualizer audioData={aiAudioData} isListening={isConnected && !isMuted} intensity={audioAmp} width={elementSizes.visualizer.w} height={elementSizes.visualizer.h} />
                 
-                <div className="absolute top-[70px] left-1/2 -translate-x-1/2 text-red-500 text-xs font-mono tracking-widest pointer-events-none z-50 bg-black/50 px-2 py-1 rounded backdrop-blur-sm border border-red-500/20">
+                <div className="absolute top-[96px] left-1/2 -translate-x-1/2 text-red-500 text-xs font-mono tracking-widest pointer-events-none z-50 bg-black/50 px-2 py-1 rounded backdrop-blur-sm border border-red-500/20">
                     PROJECT: {currentProject?.toUpperCase()}
                 </div>
 

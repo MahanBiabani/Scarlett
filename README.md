@@ -40,7 +40,12 @@ Scarlett runs as a small **Electron desktop app** (React frontend) talking to a 
 Scarlett talks like a person (via Gemini's native-audio model), not a script — she interrupts, jokes, pushes back, and remembers things about you across the conversation. On top of that, she can:
 
 - 🗣️ **Real-time voice conversation** — full-duplex audio in/out, live transcription of both sides, camera + screen-share vision so she can see what you see.
-- 🧠 **Persistent memory** — a category-based information store she reads/writes herself (contacts, preferences, directories, "things I've learned about you") using a documented recall → match → update decision process baked into her system prompt.
+- 🧠 **Persistent memory** — a real long-term memory built on SQLite: durable facts and preferences, habits inferred from repeated behaviour, and one-paragraph summaries of past sessions. It is recalled with hybrid semantic + full-text search, injected into every session, and consolidates conversations automatically in the background. There is also a **Memory browser** window to inspect, search, export and delete everything she knows.
+- ⏰ **Timers & reminders** — countdown timers and clock-time reminders that speak up when they fire, with an always-on system HUD at the top of the screen (presets, custom durations, smooth countdowns, live cancel).
+- 🌤️ **Weather** — current conditions and a 5-day forecast via OpenWeatherMap (`OPENWEATHER_API_KEY`, optional default `WEATHER_CITY`).
+- 📸 **Sight on demand** — captures the screen and shows it to the model, or reads on-screen text with Tesseract OCR (needs the `tesseract-ocr` system package).
+- 🖥️ **System control** — volume, brightness, lock/suspend/shutdown, Wi-Fi, Bluetooth, media keys, and a CPU/RAM/disk/battery health summary.
+- 📅 **Calendar** — reads, creates and deletes Google Calendar events through the same desktop OAuth flow as email.
 - 🖥️ **Computer control** — keyboard/shortcut control, running terminal commands, reading/writing files inside project folders.
 - 🌐 **Web agent** — drives a real browser (Playwright) to complete multi-step tasks, streaming a live view of the page to the UI.
 - 🧊 **CAD generation** — generates and iterates parametric 3D models from natural language (via `build123d`) and shows them in an interactive viewer.
@@ -123,6 +128,7 @@ Once a script finishes, skip ahead to [Run it](#5-run-it) — steps 1–4 below 
 | **Node.js 18+** and npm | Frontend/Electron build |
 | **Google Gemini API key** | Get one at [ai.google.dev](https://ai.google.dev) — must have access to the **Live API** |
 | **Git** | To clone the repo |
+| **Tesseract OCR** (optional) | System package `tesseract-ocr` — powers `read_screen_text` in the screenshot plugin |
 | **Windows 10/11** | Primary supported platform today — see [Platform Support](#platform-support) if you're on macOS/Linux |
 | Working microphone & webcam | Required for voice/vision features |
 

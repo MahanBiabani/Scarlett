@@ -33,5 +33,10 @@
         "id": "chess",
         "component": "ChessWindow",
         "file": "ChessWindow.jsx"
+    },
+    {
+        "id": "memory",
+        "component": "MemoryWindow",
+        "file": "MemoryWindow.jsx"
     }
 ]
