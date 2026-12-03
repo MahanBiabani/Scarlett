@@ -49,3 +49,5 @@ miniconda.exebackend/structured_data.json
 backend/structured_data.json.bak  
 backend/memory_notes/ 
 backend/structured_data.json 
+# Long-term memory database (personal data - never commit)
+backend/memory_store/
