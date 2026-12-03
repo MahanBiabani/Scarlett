@@ -1,0 +1,15 @@
+{
+    "id": "search",
+    "name": "Web Search",
+    "version": "1.0.0",
+    "description": "Searches the web and fetches news using DuckDuckGo, with no API key required.",
+    "author": "Scarlett",
+    "frontend": [],
+    "python_dependencies": [
+        "ddgs"
+    ],
+    "npm_dependencies": {},
+    "permissions": [
+        "network_access"
+    ]
+}
