@@ -1,0 +1,17 @@
+{
+    "id": "screenshot",
+    "name": "Screenshot & OCR",
+    "version": "1.0.0",
+    "description": "Captures the screen for the assistant to see and reads on-screen text with Tesseract OCR.",
+    "author": "Scarlett",
+    "frontend": [],
+    "python_dependencies": [
+        "mss",
+        "Pillow"
+    ],
+    "npm_dependencies": {},
+    "permissions": [
+        "screen_capture",
+        "filesystem_write"
+    ]
+}
