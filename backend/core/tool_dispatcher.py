@@ -70,6 +70,19 @@ class ToolDispatcher:
             print(f"[TOOL] Error running '{fc.name}': {e}")
             result = f"Error running '{fc.name}': {e}"
 
+        # Passive habit signal: record what tools get used and when. The
+        # memory plugin turns repeated patterns into habits; it ignores its
+        # own tools and never blocks on this.
+        try:
+            from plugins.memory.engine import get_memory_engine
+            get_memory_engine().record_tool(
+                fc.name,
+                fc.args,
+                getattr(getattr(self.ctx, "project_manager", None), "current_project", ""),
+            )
+        except Exception as exc:
+            print(f"[TOOL] Could not record tool event: {exc}")
+
         if result is None:
             # Handler either needs no reply (e.g. generate_cad) or is sending
             # its own FunctionResponse asynchronously later (e.g. run_cmd).
