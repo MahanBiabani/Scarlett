@@ -347,10 +347,32 @@ class AudioLoop(AudioIOMixin, VideoIOMixin):
             await self.notify_model(f"Automatic Project Creation. Switched to new project '{new_project_name}'.")
             self.emit("project_update", {"project": new_project_name})
 
+    def _record_chat(self, sender, text):
+        """Single path for logging and memory observation.
+
+        Every completed turn goes through here, whether it was flushed by a
+        change of speaker or at the end of a response - so passive memory
+        never misses a message. Never blocks and never raises.
+        """
+        if not (sender and text and text.strip()):
+            return
+        try:
+            self.project_manager.log_chat(sender, text)
+        except Exception as exc:
+            print(f"[chat] Could not log message: {exc}")
+
+        try:
+            from plugins.memory.engine import get_memory_engine
+            get_memory_engine().observe_message(
+                sender, text, self.project_manager.current_project
+            )
+        except Exception as exc:
+            print(f"[memory] Could not observe message: {exc}")
+
     def flush_chat(self):
         """Forces the current chat buffer to be written to log."""
         if self.chat_buffer["sender"] and self.chat_buffer["text"].strip():
-            self.project_manager.log_chat(self.chat_buffer["sender"], self.chat_buffer["text"])
+            self._record_chat(self.chat_buffer["sender"], self.chat_buffer["text"])
             self.chat_buffer = {"sender": None, "text": ""}
         # Reset transcription tracking for new turn
         self._last_input_transcription = ""
@@ -415,7 +437,7 @@ class AudioLoop(AudioIOMixin, VideoIOMixin):
                                         if self.chat_buffer["sender"] != "User":
                                             # Flush previous if exists
                                             if self.chat_buffer["sender"] and self.chat_buffer["text"].strip():
-                                                self.project_manager.log_chat(self.chat_buffer["sender"], self.chat_buffer["text"])
+                                                self._record_chat(self.chat_buffer["sender"], self.chat_buffer["text"])
                                             # Start new
                                             self.chat_buffer = {"sender": "User", "text": delta}
                                         else:
@@ -442,7 +464,7 @@ class AudioLoop(AudioIOMixin, VideoIOMixin):
                                         if self.chat_buffer["sender"] != "scarlett":
                                             # Flush previous
                                             if self.chat_buffer["sender"] and self.chat_buffer["text"].strip():
-                                                self.project_manager.log_chat(self.chat_buffer["sender"], self.chat_buffer["text"])
+                                                self._record_chat(self.chat_buffer["sender"], self.chat_buffer["text"])
                                             # Start new
                                             self.chat_buffer = {"sender": "scarlett", "text": delta}
                                         else:
@@ -525,21 +547,28 @@ class AudioLoop(AudioIOMixin, VideoIOMixin):
                         if plugin_catalog:
                             print(f"[scarlett DEBUG] [PLUGINS] Injecting plugin catalog into session...")
                             await self.notify_model(
-                                f"System Notification: Installed plugins for this session:\n\n{plugin_catalog}\n\n"
+                                f"Installed plugins for this session:\n\n{plugin_catalog}\n\n"
                                 f"Call read_plugin_guide(plugin_id) the first time you're about to use a plugin's "
                                 f"tools and aren't already confident how they work.",
                                 end_of_turn=False
                             )
 
-                        # Load Long-Term Memory (Notes) and inject to model
-                        from plugins.memory import get_note_store
-                        note_store = get_note_store()
-                        memory_context = note_store.get_system_prompt_context()
-                        
+                        # Load long-term memory (facts, preferences, habits,
+                        # session summaries, persona notes) and inject it.
+                        # The memory plugin owns the formatting and budget.
+                        try:
+                            from plugins.memory.engine import get_memory_engine
+                            memory_context = get_memory_engine().session_context()
+                        except Exception as exc:
+                            print(f"[scarlett DEBUG] [MEMORY] Could not build context: {exc}")
+                            memory_context = ""
+
                         if memory_context:
                             print(f"[scarlett DEBUG] [MEMORY] Injecting long-term memory into session...")
                             await self.notify_model(
-                                f"System Notification: Here is your long-term memory and persona notes from past sessions. Use these to understand the user better:\n\n{memory_context}",
+                                "Here is your long-term memory and persona notes from past sessions. "
+                                "Use these to understand the user better:\n\n"
+                                f"{memory_context}",
                                 end_of_turn=False
                             )
                     

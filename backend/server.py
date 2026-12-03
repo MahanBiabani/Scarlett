@@ -40,6 +40,18 @@ from plugins.printer import get_agent as get_printer_agent
 # Create a Socket.IO server
 sio = socketio.AsyncServer(async_mode='asgi', cors_allowed_origins='*')
 app = FastAPI()
+
+# The renderer runs on http://localhost:5173 (Vite) while this server is on
+# :8000, so its REST calls (settings, plugin manager, memory browser) are
+# cross-origin. Socket.IO already allows any origin; mirror that for HTTP.
+from fastapi.middleware.cors import CORSMiddleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 app_socketio = socketio.ASGIApp(sio, app)
 
 from plugins.base import ui_registry
@@ -266,6 +278,14 @@ async def start_audio(sid, data=None):
         )
         print("AudioLoop initialized successfully.")
 
+        # Let the timer plugin reach this session, so UI-created timers are
+        # announced aloud and its window knows the assistant is running.
+        try:
+            from plugins.timer import bind_context as bind_timer_context
+            bind_timer_context(audio_loop)
+        except Exception as exc:
+            print(f"[SERVER] Could not bind timer context: {exc}")
+
         # Apply current permissions
         audio_loop.update_permissions(SETTINGS["tool_permissions"])
         
@@ -352,7 +372,19 @@ async def monitor_printers_loop():
 async def stop_audio(sid):
     global audio_loop
     if audio_loop:
+        # Consolidate whatever conversation is still buffered in the
+        # background - the process stays alive, so this can use the LLM.
+        try:
+            from plugins.memory.engine import get_memory_engine
+            asyncio.create_task(get_memory_engine().consolidate_pending())
+        except Exception as exc:
+            print(f"[SERVER] Could not flush memory buffer: {exc}")
         audio_loop.stop() 
+        try:
+            from plugins.timer import bind_context as bind_timer_context
+            bind_timer_context(None)
+        except Exception:
+            pass
         print("Stopping Audio Loop")
         audio_loop = None
         await sio.emit('status', {'msg': 'Scarlett Stopped'})
@@ -395,10 +427,24 @@ async def shutdown(sid, data=None):
     print("[SERVER] SHUTDOWN SIGNAL RECEIVED FROM FRONTEND")
     print("[SERVER] ========================================")
     
+    # Last-chance memory flush. Heuristics only, so it works offline and
+    # finishes before the process dies; anything already consolidated was
+    # handled in the background.
+    try:
+        from plugins.memory.engine import get_memory_engine
+        await asyncio.wait_for(get_memory_engine().consolidate_pending(fast=True), timeout=3)
+    except Exception as exc:
+        print(f"[SERVER] Memory flush on shutdown skipped: {exc}")
+
     # Stop audio loop
     if audio_loop:
         print("[SERVER] Stopping Audio Loop...")
         audio_loop.stop()
+        try:
+            from plugins.timer import bind_context as bind_timer_context
+            bind_timer_context(None)
+        except Exception:
+            pass
         audio_loop = None
     
     # Cancel the loop task if running
@@ -1070,8 +1116,113 @@ async def get_tools_list():
     """Every tool currently registered by the plugin system (built-in and
     installed plugins alike) - so any settings UI can list them without a
     hardcoded name list that goes stale as plugins are added/removed."""
-    declarations = Scarlett.tools[1]["function_declarations"]
+    declarations = next(
+        (entry["function_declarations"] for entry in Scarlett.tools if "function_declarations" in entry),
+        [],
+    )
     return [{"name": d["name"], "description": d.get("description", "")} for d in declarations]
+
+
+# ====================== MEMORY API ======================
+# Read/delete/export endpoints used by the Memory browser window. All heavy
+# work is pushed to a thread so the voice loop never stalls.
+
+def _memory_engine():
+    from plugins.memory.engine import get_memory_engine
+    return get_memory_engine()
+
+
+def _memory_public(row: dict) -> dict:
+    return {key: value for key, value in (row or {}).items() if key not in ("vec", "vec_model")}
+
+
+@app.get("/api/memory/stats")
+async def api_memory_stats():
+    return await asyncio.to_thread(_memory_engine().stats)
+
+
+@app.get("/api/memory/list")
+async def api_memory_list(kind: str = None, limit: int = 100, offset: int = 0):
+    engine = _memory_engine()
+    rows = await asyncio.to_thread(engine.store.list_memories, kind, limit, offset)
+    return {"memories": [_memory_public(row) for row in rows]}
+
+
+@app.get("/api/memory/search")
+async def api_memory_search(q: str = "", limit: int = 8):
+    query = (q or "").strip()
+    if not query:
+        return JSONResponse(status_code=400, content={"error": "q is required"})
+    results = await _memory_engine().recall(query, limit=limit)
+    return {"results": results}
+
+
+@app.get("/api/memory/habits")
+async def api_memory_habits():
+    habits = await asyncio.to_thread(_memory_engine().store.list_habits, 0.0, 3650, 200)
+    return {"habits": habits}
+
+
+@app.get("/api/memory/episodes")
+async def api_memory_episodes(limit: int = 20):
+    episodes = await asyncio.to_thread(_memory_engine().store.recent_episodes, limit)
+    return {"episodes": episodes}
+
+
+@app.get("/api/memory/export")
+async def api_memory_export():
+    return await asyncio.to_thread(_memory_engine().export)
+
+
+@app.post("/api/memory/delete")
+async def api_memory_delete(data: dict):
+    raw_id = data.get("id")
+    if raw_id is None:
+        return JSONResponse(status_code=400, content={"error": "id is required"})
+    try:
+        memory_id = int(raw_id)
+    except (TypeError, ValueError):
+        return JSONResponse(status_code=400, content={"error": "id must be a number"})
+
+    deleted = await asyncio.to_thread(_memory_engine().forget, memory_id)
+    return {"status": "success", "deleted": deleted}
+
+
+@app.post("/api/memory/habits/delete")
+async def api_memory_habit_delete(data: dict):
+    raw_id = data.get("id")
+    if raw_id is None:
+        return JSONResponse(status_code=400, content={"error": "id is required"})
+    try:
+        habit_id = int(raw_id)
+    except (TypeError, ValueError):
+        return JSONResponse(status_code=400, content={"error": "id must be a number"})
+    deleted = await asyncio.to_thread(_memory_engine().store.delete_habit, habit_id)
+    return {"status": "success", "deleted": deleted}
+
+
+@app.post("/api/memory/episodes/delete")
+async def api_memory_episode_delete(data: dict):
+    raw_id = data.get("id")
+    if raw_id is None:
+        return JSONResponse(status_code=400, content={"error": "id is required"})
+    try:
+        episode_id = int(raw_id)
+    except (TypeError, ValueError):
+        return JSONResponse(status_code=400, content={"error": "id must be a number"})
+    deleted = await asyncio.to_thread(_memory_engine().store.delete_episode, episode_id)
+    return {"status": "success", "deleted": deleted}
+
+
+@app.post("/api/memory/wipe")
+async def api_memory_wipe(data: dict):
+    """Destructive: requires the explicit confirm token so a stray POST can't
+    erase everything."""
+    if data.get("confirm") != "WIPE":
+        return JSONResponse(status_code=400, content={"error": "Send {'confirm': 'WIPE'} to wipe memory."})
+    kind = data.get("kind")
+    removed = await asyncio.to_thread(_memory_engine().wipe, kind)
+    return {"status": "success", "removed": removed}
 
 
 # --- Plugin Manager (import/export) ---
