@@ -57,7 +57,7 @@ class SmartAgent:
 
 
     # ---- rewritten discover function ----
-    async def discover_devices(self, network: str = None, timeout: float = 2.0) -> list:
+    async def discover_devices(self, network: str = None, timeout: float = 10.0) -> list:
         """
         Scans the local network for custom light devices.
         Returns a list of dicts: [{"ip": ..., "alias": ..., ...}]

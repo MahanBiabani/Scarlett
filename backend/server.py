@@ -586,7 +586,16 @@ async def discover_kasa(sid):
     try:
         devices = await smart_agent.discover_devices()
         devices = smart_agent.get_device_by_type(devices=devices, target_type="light")
-        await sio.emit('kasa_devices', devices)
+        await sio.emit(
+            'plugin_update',
+            {
+                'plugin': 'kasa',
+                'data': {
+                    'devices': devices
+                }
+            },
+            room=sid
+        )
         await sio.emit('status', {'msg': f"Found {len(devices)} light devices"})
 
         # Save to settings
