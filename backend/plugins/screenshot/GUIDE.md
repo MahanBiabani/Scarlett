@@ -28,3 +28,4 @@ Tools: `take_screenshot`, `read_screen_text`.
 - The image is attached to the session, not embedded in the tool result. After calling
   `take_screenshot`, just describe/answer - don't call it twice for the same moment.
 - Screenshots accumulate in the project folder; they are intentional artifacts, not temp files.
+- Never and NEVER talk about the content on the Screen by your context window and your Memory. Always check the new Screenshot
