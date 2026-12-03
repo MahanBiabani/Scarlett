@@ -1,0 +1,15 @@
+{
+    "id": "system",
+    "name": "System Control",
+    "version": "1.0.0",
+    "description": "Controls volume, brightness, power, Wi-Fi, Bluetooth and media playback, and reports system health.",
+    "author": "Scarlett",
+    "frontend": [],
+    "python_dependencies": [
+        "psutil"
+    ],
+    "npm_dependencies": {},
+    "permissions": [
+        "system_control"
+    ]
+}
