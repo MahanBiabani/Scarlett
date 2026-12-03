@@ -1,11 +1,20 @@
 {
     "id": "memory",
     "name": "Memory",
-    "version": "1.0.0",
-    "description": "Structured recall (contacts, addresses, folders, credentials) plus persistent .md notes (USER.md, AGENT.md, ...) that feed straight into the system prompt.",
+    "version": "2.0.0",
+    "description": "Long-term memory: facts, preferences, learned habits and session summaries, plus structured items and persona notes.",
     "author": "Scarlett",
-    "frontend": [],
+    "frontend": [
+        {
+            "component": "MemoryWindow",
+            "file": "MemoryWindow.jsx",
+            "ui_id": "memory"
+        }
+    ],
     "python_dependencies": [],
     "npm_dependencies": {},
-    "permissions": []
+    "permissions": [
+        "ui_window",
+        "filesystem_write"
+    ]
 }

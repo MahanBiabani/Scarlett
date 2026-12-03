@@ -1,43 +1,68 @@
 # Memory plugin
 
-Two halves - use the right one for the data:
+Scarlett has three complementary memory layers. Pick the lightest one that fits:
 
-## Structured store (contacts, addresses, credentials, and similar discrete facts)
-Tools: `read_categories`, `read_category_items`, `add_category`, `add_item`, `item_exists`,
-`search_item`, `update_item`, `remove_item`.
+| Layer | What it holds | Tools |
+|---|---|---|
+| **Long-term memory** (new) | Facts, preferences, habits, past-session summaries; searched semantically | `remember`, `recall`, `forget_memory`, `list_memories`, `list_habits`, `record_habit`, `memory_stats` |
+| **Structured items** | Discrete named values: contacts, addresses, paths, logins | `read_categories`, `read_category_items`, `add_item`, `search_item`, `update_item`, ... |
+| **Notes** | Small `.md` persona files (`USER.md`, `AGENT.md`) injected into every session | `write_note`, `append_note`, `read_note`, `list_notes` |
 
-- Read the category list when the correct category is unknown; prefer matching by category
-  *description* (semantic meaning) over category name.
-- If exactly one category clearly fits, use it. If several look relevant, inspect their items and
-  choose based on the specific data type.
-- Only create a new category when no existing one is suitable; new categories need a specific,
-  searchable description.
-- Before adding an item, check `item_exists`/`search_item` first - search semantically, since the
-  user's wording may differ from the stored item name (e.g. "my dad's email" might already be
-  stored as `Dad`, `dad_email`, or `Father`). If it's the same real-world thing, update it rather
-  than creating a duplicate.
-- If a direct lookup fails, do a semantic search before concluding the information doesn't exist.
-- Within one conversation, reuse a category/item you've already read instead of re-fetching it,
-  unless you just modified it.
-- There is a category named `about_sir` for durable, stable info about the user (interests,
-  preferences, personality, communication style). Store a genuinely useful, stable fact there when
-  you learn it - don't save every casual statement or anything temporary.
+## What you already receive automatically
 
-## Notes (USER.md / AGENT.md and similar, unstructured persona memory)
-Tools: `write_note`, `append_note`, `read_note`, `list_notes`.
+At the start of every session you are given a compact block containing:
+the strongest durable facts, learned habits, the last few session summaries, and the persona notes.
+You do **not** need to call `recall` to "check" something that is already in that block.
 
-- Use these for durable narrative facts/preferences/persona notes (e.g. "user prefers dark mode",
-  "always write comments in English") - not for the kind of discrete fact the structured store
-  handles.
-- `USER.md` and `AGENT.md` are loaded into context automatically at the start of every session (via
-  a system notification), so you don't need to `read_note` them just to "check" - only read a note
-  on demand for something beyond what was already injected, or before appending to make sure the
-  append still makes sense.
-- Each note file has a byte cap; if a write/append is rejected for being over the cap, summarise or
-  trim the file first rather than retrying the same write.
+## Long-term memory
 
-## General rule
-Never claim to remember something from an earlier conversation unless it's actually available
-through the current conversation or these memory tools. Use memory tools when a task needs the
-stored info, the user asks about previously stored info, or new information is clearly useful for
-future interactions - not for every trivial request.
+- `recall(query)` — hybrid search over facts, preferences, habits and past sessions. Habit results use
+  `habit:<id>` IDs. Call it when the user refers to an earlier conversation or asks something personal
+  you don't see in context. Prefer one good query over many; results include IDs and relevance scores.
+- `remember(text, kind, context, importance)` — explicit save. Write it as a **self-contained third-person
+  sentence** ("The user's sister is called Sara"), never as a fragment ("sister Sara"). Use it when the
+  user says "remember this", corrects you about themselves, or reveals something clearly durable
+  (relationships, health, strong preferences, commitments). Importance: 0.9 identity/health,
+  0.7 stable preference, 0.5 useful context, 0.3 trivia.
+- `forget_memory(id)` — deletes one memory, or a habit/session summary if given `habit:<id>` /
+  `episode:<id>` from `recall`. Get the ID first and show the user what will be deleted; it requires
+  confirmation.
+- `list_memories(kind?)` / `list_habits()` — for "what do you remember about me?" and "what have you
+  noticed about my routine?".
+- `record_habit(pattern, trigger, action)` — only for routines the user states explicitly. Habits that
+  emerge from repeated behaviour are detected automatically from tool usage; don't fabricate them.
+
+### Automatic learning (don't duplicate it manually)
+
+After a few user turns, a background reflection pass summarises the conversation into memories and an
+episode summary. So do **not** call `remember` for every interesting sentence - trust the background pass
+for ordinary conversation, and use `remember` for things that must not be missed or that the pass may
+misread (exact spelling of names, medical details, explicit "remember that..."). Never announce that you
+"stored it in memory"; just use it later.
+
+## Structured items vs long-term memory
+
+Use `add_item` when the value has **a name and one value** someone will look up by name (a phone
+number, a folder path, an email address). Use `remember` for statements, context, preferences and
+anything you would naturally describe in a sentence. Search semantically before adding either:
+`search_item` for items, `recall` for memories.
+
+## Notes
+
+Use notes only for durable persona/narrative guidance that must be in **every** session's context
+("always answer code questions with examples", "prefers British spelling"). They have a byte cap -
+if a write is rejected, trim first. Anything lookup-shaped belongs in items or long-term memory.
+
+## Privacy rules
+
+- Never store passwords, API keys, tokens or card numbers. Saying "the user has a GitHub account" is
+  fine; the credential is not.
+- If the user asks what you know, list it accurately from the tools - don't invent memories.
+- If the user asks you to forget something, find it with `recall` first, show them what will be deleted,
+  and only delete after confirmation.
+- When the user corrects a fact about themselves, do not keep both versions: `recall` the old one,
+  `remember` the corrected one, then offer to `forget_memory` the stale one.
+- Never claim to remember something that isn't in the injected context or returned by `recall`.
+- The memory database lives in `backend/memory_store/` (never committed). It is backed up once a day
+  to `memory.db.bak`, and any remaining conversation buffer is flushed if Scarlett is stopped or the
+  app is closed.
