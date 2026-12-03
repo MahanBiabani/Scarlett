@@ -1,0 +1,17 @@
+{
+    "id": "calendar",
+    "name": "Google Calendar",
+    "version": "1.0.0",
+    "description": "Lists, creates and deletes Google Calendar events via OAuth2.",
+    "author": "Scarlett",
+    "frontend": [],
+    "python_dependencies": [
+        "google-api-python-client",
+        "google-auth",
+        "google-auth-oauthlib"
+    ],
+    "npm_dependencies": {},
+    "permissions": [
+        "network"
+    ]
+}
