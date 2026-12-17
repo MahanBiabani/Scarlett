@@ -22,7 +22,9 @@ chess
 google-auth
 google-auth-oauthlib
 google-api-python-client
-kasa
 numpy
 requests
+python-kasa<0.14
+ddgs
+browser-use>=1.0,<2
 python-vlc
