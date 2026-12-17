@@ -10,6 +10,7 @@ import PrinterWindow from './components/PrinterWindow.jsx';
 import BrowserWindow from './components/BrowserWindow.jsx';
 import ChessWindow from './components/ChessWindow.jsx';
 import MemoryWindow from './components/MemoryWindow.jsx';
+import CodeViewerWindow from './components/CodeViewerWindow.jsx';
 
 // Registry of all available UI plugins
 export const UI_PLUGINS = {
@@ -21,6 +22,7 @@ export const UI_PLUGINS = {
     browser: BrowserWindow,
     chess: ChessWindow,
     memory: MemoryWindow,
+    code_viewer: CodeViewerWindow,
 };
 
 // Plugin metadata (label/icon) for the toolbar, collected from each
@@ -35,4 +37,5 @@ export const PLUGIN_META = [
     { id: 'browser', ...(BrowserWindow.pluginMeta || {}) },
     { id: 'chess', ...(ChessWindow.pluginMeta || {}) },
     { id: 'memory', ...(MemoryWindow.pluginMeta || {}) },
+    { id: 'code_viewer', ...(CodeViewerWindow.pluginMeta || {}) },
 ];

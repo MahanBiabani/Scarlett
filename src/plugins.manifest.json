@@ -38,5 +38,10 @@
         "id": "memory",
         "component": "MemoryWindow",
         "file": "MemoryWindow.jsx"
+    },
+    {
+        "id": "code_viewer",
+        "component": "CodeViewerWindow",
+        "file": "CodeViewerWindow.jsx"
     }
 ]
