@@ -719,34 +719,15 @@ async def generate_cad(sid, data):
 
 @sio.event
 async def prompt_web_agent(sid, data):
-    # data: { prompt: "find xyz" }
-    prompt = data.get('prompt')
-    print(f"Received web agent prompt: '{prompt}'")
-    
-    if not audio_loop or not audio_loop.web_agent:
-        await sio.emit('error', {'msg': "Web Agent not available"})
+    prompt = ((data or {}).get('prompt') or '').strip()
+    if not prompt:
         return
-
-    try:
-        await sio.emit('status', {'msg': 'Web Agent running...'})
-        
-        # We assume web_agent has a run method or similar.
-        # This might block the loop if not strictly async or offloaded.
-        # Ideally web_agent.run is async.
-        # And it should emit 'browser_snap' and logs automatically via hooks if setup.
-        
-        # We might need to launch this as a task if it's long running?
-        # asyncio.create_task(audio_loop.web_agent.run(prompt))
-        # But we want to catch errors here.
-        
-        # Based on typical agent design, run() is the entry point.
-        await audio_loop.web_agent.run(prompt)
-        
-        await sio.emit('status', {'msg': 'Web Agent finished'})
-        
-    except Exception as e:
-        print(f"Error running Web Agent: {e}")
-        await sio.emit('error', {'msg': f"Web Agent Error: {str(e)}"})
+    if not audio_loop:
+        await sio.emit('error', {'msg': "Start Scarlett first - the Web Agent needs an active session."})
+        return
+    from plugins.web import _run_web_task
+    await sio.emit('status', {'msg': 'Web Agent running...'})
+    asyncio.create_task(_run_web_task(audio_loop, prompt))
 
 @sio.event
 async def discover_printers(sid):
