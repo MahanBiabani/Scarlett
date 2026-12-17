@@ -46,7 +46,7 @@ const ConfirmationPopup = ({ request, onConfirm, onDeny }) => {
                                 <span className="text-xs text-white/50 font-mono">json.payload</span>
                             </div>
                             <div className="p-4 bg-black/20">
-                                <pre className="text-xs text-gray-300 font-mono overflow-x-auto whitespace-pre-wrap leading-relaxed">
+                                <pre className="text-xs text-gray-300 font-mono overflow-x-auto overflow-y-auto whitespace-pre-wrap leading-relaxed max-h-[37.5em] scrollbar-thin scrollbar-thumb-cyan-700/60 scrollbar-track-transparent">
                                     {JSON.stringify(request.args, null, 2)}
                                 </pre>
                             </div>
