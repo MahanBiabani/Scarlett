@@ -33,8 +33,7 @@ class EmailAgent:
                 if not os.path.exists(CREDENTIALS_PATH):
                     raise FileNotFoundError(f"credentials.json not found in {PLUGIN_DIR}")
                 flow = InstalledAppFlow.from_client_secrets_file(CREDENTIALS_PATH, SCOPES)
-                self.creds = flow.run_local_server(port=0)
-            
+                self.creds = flow.run_local_server(host="127.0.0.1", port=0)            
             with open(TOKEN_PATH, 'w') as token:
                 token.write(self.creds.to_json())
         
@@ -82,7 +81,7 @@ class EmailAgent:
                     labelIds=['INBOX'], 
                     q='is:unread', 
                     maxResults=limit
-                ).execute()
+                ).execute(num_retries=3)
                 messages = results.get('messages', [])
 
                 if not messages:
@@ -90,7 +89,7 @@ class EmailAgent:
 
                 mails = []
                 for msg in messages:
-                    msg_data = self.service.users().messages().get(userId='me', id=msg['id'], format='full').execute()
+                    msg_data = self.service.users().messages().get(userId='me', id=msg['id'], format='full').execute(num_retries=3)
                     
                     headers = msg_data['payload']['headers']
                     subject = next((h['value'] for h in headers if h['name'] == 'Subject'), '(No Subject)')
@@ -113,7 +112,7 @@ class EmailAgent:
         """Permanently deletes an email by its ID."""
         def _delete_blocking():
             try:
-                self.service.users().messages().delete(userId='me', id=message_id).execute()
+                self.service.users().messages().delete(userId='me', id=message_id).execute(num_retries=3)
                 return True
             except HttpError as error:
                 print(f"An error occurred deleting email: {error}")

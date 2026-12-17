@@ -86,7 +86,7 @@ def _build_service():
                     raise FileNotFoundError("credentials.json not found")
 
                 flow = InstalledAppFlow.from_client_secrets_file(str(credentials_file), _SCOPES)
-                credentials = flow.run_local_server(port=0)
+                credentials = flow.run_local_server(host="127.0.0.1", port=0)
 
             _TOKEN_PATH.write_text(credentials.to_json(), encoding="utf-8")
 
@@ -190,7 +190,7 @@ async def list_calendar_events(ctx, fc):
         params["q"] = query
 
     def _fetch():
-        return service.events().list(**params).execute()
+        return service.events().list(**params).execute(num_retries=3)
 
     try:
         result = await asyncio.to_thread(_fetch)
@@ -309,7 +309,7 @@ async def delete_calendar_event(ctx, fc):
         return "I need the event ID from list_calendar_events."
 
     def _delete():
-        service.events().delete(calendarId="primary", eventId=event_id).execute()
+        service.events().delete(calendarId="primary", eventId=event_id).execute(num_retries=3)
 
     try:
         await asyncio.to_thread(_delete)
