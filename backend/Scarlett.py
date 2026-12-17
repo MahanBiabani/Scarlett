@@ -22,7 +22,7 @@ if sys.version_info < (3, 11, 0):
 from core.audio_io import AudioIOMixin
 from core.video_io import VideoIOMixin
 
-MODEL = "gemini-3.8-live"
+MODEL = "gemini-4-live"
 DEFAULT_MODE = "camera"
 
 load_dotenv()
