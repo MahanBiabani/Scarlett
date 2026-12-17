@@ -187,16 +187,18 @@ function App() {
     }, []);
 
     // ====================== Window Management Functions ======================
+    
     const openWindow = (pluginName, data = {}) => {
-        setActiveWindows(prev => ({ ...prev, [pluginName]: data }));
-        if (!elementPositions[pluginName]) {
-            const size = { w: 400, h: 400 };
-            const clamped = {
-                x: Math.max(size.w / 2 + 10, Math.min(window.innerWidth - size.w / 2 - 10, window.innerWidth / 2)),
-                y: Math.max(size.h / 2 + 10 + 60, Math.min(window.innerHeight - size.h / 2 - 10, window.innerHeight / 2))
-            };
-            setElementPositions(prev => ({ ...prev, [pluginName]: clamped }));
-        }
+        setActiveWindows(prev => ({
+            ...prev,
+            [pluginName]: typeof data === 'function' ? data(prev[pluginName]) : data,
+        }));
+        const size = { w: 400, h: 400 };
+        const clamped = {
+            x: Math.max(size.w / 2 + 10, Math.min(window.innerWidth - size.w / 2 - 10, window.innerWidth / 2)),
+            y: Math.max(size.h / 2 + 10 + 60, Math.min(window.innerHeight - size.h / 2 - 10, window.innerHeight / 2))
+        };
+        setElementPositions(prev => prev[pluginName] ? prev : { ...prev, [pluginName]: clamped });
         setZIndexOrder(prev => prev.includes(pluginName) ? prev : [...prev, pluginName]);
     };
 
@@ -398,9 +400,13 @@ function App() {
             if (data.status === 'generating' || data.status === 'retrying') openWindow('cad', { cadData: { format: 'loading' }, cadRetryInfo: data });
             else if (data.status === 'failed') updateWindowData('cad', { cadRetryInfo: data });
         });
+
         socket.on('browser_frame', (data) => {
-            const currentLogs = activeWindows.browser?.logs || [];
-            openWindow('browser', { image: data.image, logs: data.log ? [...currentLogs, data.log].slice(-50) : currentLogs });
+            openWindow('browser', (cur = {}) => ({
+                image: data.image || cur.image,
+                logs: data.log ? [...(cur.logs || []), data.log].slice(-50) : (cur.logs || []),
+                hitl: data.hitl ?? false,
+            }));
         });
 
         socket.on('transcription', (data) => {
