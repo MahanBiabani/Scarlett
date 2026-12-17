@@ -1,0 +1,21 @@
+{
+    "id": "code_viewer",
+    "name": "Code Viewer",
+    "version": "1.0.0",
+    "description": "Shows syntax-highlighted code snippets (Python, JavaScript, HTML, JSON, etc.) to the user in a VS Code-style window. The AI determines the language itself.",
+    "author": "Scarlett",
+    "frontend": [
+        {
+            "component": "CodeViewerWindow",
+            "file": "CodeViewerWindow.jsx",
+            "ui_id": "code_viewer"
+        }
+    ],
+    "python_dependencies": [],
+    "npm_dependencies": {
+        "react-syntax-highlighter": "^15.6.1"
+    },
+    "permissions": [
+        "ui_window"
+    ]
+}
