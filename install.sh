@@ -9,7 +9,7 @@ MIN_PY_MINOR=11
 MIN_NODE_MAJOR=18
 NVM_VERSION="v0.40.1"
 
-USE_PROXY=1
+USE_PROXY=0
 SKIP_SYSTEM=0
 SKIP_PLAYWRIGHT=0
 MAKE_DESKTOP=0
@@ -19,12 +19,12 @@ usage() {
 Scarlett installer for Linux
 
 Remote:  curl -fsSL https://raw.githubusercontent.com/MahanBiabani/Test_Scarlett/main/install.sh | bash
-         curl -fsSL <url> | bash -s -- --desktop
+         curl -fsSL <url> | bash -s -- --proxy --desktop
 Local:   bash install.sh [options]
 
 Options:
   --dir PATH          where to clone the repo (default: ~/Projects/Scarlett)
-  --no-proxy          download directly instead of through proxychains4 (the default)
+  --proxy             download everything through proxychains4 (off by default)
   --desktop           create a launcher script and an app-menu entry
   --skip-system       do not install system packages
   --skip-playwright   do not download the Playwright browser
@@ -178,16 +178,16 @@ find_proxy_conf() {
 setup_proxy() {
     step "Proxy"
     if [ "$USE_PROXY" -eq 0 ]; then
-        warn "Disabled (--no-proxy), everything downloads directly"
+        warn "Off, everything downloads directly (use --proxy to go through proxychains4)"
         return 0
     fi
-    have proxychains4 || die "proxychains4 is not installed. Install it (pacman: proxychains-ng, apt: proxychains4) or use --no-proxy"
-    PROXY_CONF="$(find_proxy_conf)" || die "No proxychains config found. Create /etc/proxychains.conf or ~/.proxychains/proxychains.conf, or use --no-proxy"
+    have proxychains4 || die "proxychains4 is not installed. Install it (pacman: proxychains-ng, apt: proxychains4) or run without --proxy"
+    PROXY_CONF="$(find_proxy_conf)" || die "No proxychains config found. Create /etc/proxychains.conf or ~/.proxychains/proxychains.conf, or run without --proxy"
     PX=(env "PROXYCHAINS_CONF_FILE=$PROXY_CONF" proxychains4 -q)
     if "${PX[@]}" curl -fsS -o /dev/null --max-time 25 https://pypi.org/simple/pip/; then
         ok "All downloads go through proxychains4 ($PROXY_CONF)"
     else
-        die "proxychains4 cannot reach the internet with $PROXY_CONF. Start your proxy or fix the config, or use --no-proxy"
+        die "proxychains4 cannot reach the internet with $PROXY_CONF. Start your proxy or fix the config, or run without --proxy"
     fi
 }
 
@@ -549,4 +549,8 @@ Run it:
   proxychains4 python backend/server.py
   npm run dev                                (second terminal)
 SUMMARY
+    [ "$MAKE_DESKTOP" -eq 1 ] && printf '\nOr start it from your app menu, or run %s/launch.sh\n' "$ROOT"
+    return 0
+}
 
+main
