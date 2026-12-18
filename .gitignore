@@ -51,3 +51,4 @@ backend/memory_notes/
 backend/structured_data.json 
 # Long-term memory database (personal data - never commit)
 backend/memory_store/
+logs/
