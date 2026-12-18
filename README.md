@@ -188,7 +188,7 @@ This produces a `.splugin` file, installable by anyone through **Settings → Fu
 
 ## Platform Support
 
-Scarlett is currently **built and tested on Linux only** but it might work on Windows or MacOS. Several plugins assume a Windows environment:
+Scarlett is currently **built and tested on Linux only** and its highly reccommended to use linux but it might work on Windows or MacOS. Several plugins assume a Windows environment:
 
 - Printer/smart-home discovery tools use Windows-oriented networking calls in places
 
@@ -209,7 +209,7 @@ Scarlett is currently **built and tested on Linux only** but it might work on Wi
 
 ## Note
 
-This project is not complete yet and is actively being worked on. Only tested on Windows so far — if you get another OS working, a PR or a heads-up is welcome.
+This project is not complete yet and is actively being worked on. Only tested on Linux so far — if you get another OS working, a PR or a heads-up is welcome.
 
 Found a bug or need help? `mahanbiabani12@gmail.com`
 
