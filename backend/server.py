@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 import ipaddress
 import socket
 import sys
+import copy
 import asyncio
 
 # Fix for asyncio subprocess support on Windows
@@ -64,10 +65,10 @@ async def handle_plugin_action(sid, data):
     """
     action_name = data.get("action")
     payload = data.get("payload", {})
-    
+
     # Find the handler registered by @ui_action
     handler = ui_registry.all().get(action_name)
-    
+
     if handler:
         print(f"[SERVER] Routing UI action '{action_name}' to plugin")
         # Pass the current socket info and payload to the plugin
@@ -84,7 +85,7 @@ def signal_handler(sig, frame):
     if audio_loop:
         try:
             print("[SERVER] Stopping Audio Loop...")
-            audio_loop.stop() 
+            audio_loop.stop()
         except:
             pass
     # Force kill
@@ -128,7 +129,7 @@ DEFAULT_SETTINGS = {
 
 }
 
-SETTINGS = DEFAULT_SETTINGS.copy()
+SETTINGS = copy.deepcopy(DEFAULT_SETTINGS)
 
 def load_settings():
     global SETTINGS
@@ -191,7 +192,7 @@ async def connect(sid, environ):
         audio_loop.client_sid = sid
 
     global authenticator
-    
+
     # Callback for Auth Status
     async def on_auth_status(is_auth):
         print(f"[SERVER] Auth status change: {is_auth}")
@@ -208,7 +209,7 @@ async def connect(sid, environ):
             on_status_change=on_auth_status,
             on_frame=on_auth_frame
         )
-    
+
     # Check if already authenticated or needs to start
     if authenticator and authenticator.authenticated:
         await sio.emit('auth_status', {'authenticated': True})
@@ -221,7 +222,7 @@ async def connect(sid, environ):
         else:
             # Bypass Auth
             print("Face Auth Disabled. Auto-authenticating.")
-            # We don't change authenticator state to true to avoid confusion if re-enabled? 
+            # We don't change authenticator state to true to avoid confusion if re-enabled?
             # Or we should just tell client it's auth'd.
             await sio.emit('auth_status', {'authenticated': True})
 
@@ -232,7 +233,7 @@ async def disconnect(sid):
 @sio.event
 async def start_audio(sid, data=None):
     global audio_loop, loop_task
-    
+
     # Optional: Block if not authenticated
     # Only block if auth is ENABLED and not authenticated
     if SETTINGS.get("face_auth_enabled", False):
@@ -242,7 +243,7 @@ async def start_audio(sid, data=None):
             return
 
     print("Starting Audio Loop...")
-    
+
     device_index = None
     device_name = None
     if data:
@@ -250,9 +251,9 @@ async def start_audio(sid, data=None):
             device_index = data['device_index']
         if 'device_name' in data:
             device_name = data['device_name']
-            
+
     print(f"Using input device: Name='{device_name}', Index={device_index}")
-    
+
     if audio_loop:
         if loop_task and (loop_task.done() or loop_task.cancelled()):
              print("Audio loop task appeared finished/cancelled. Clearing and restarting...")
@@ -288,7 +289,7 @@ async def start_audio(sid, data=None):
 
         # Apply current permissions
         audio_loop.update_permissions(SETTINGS["tool_permissions"])
-        
+
         # Check initial mute state
         if data and data.get('muted', False):
             print("Starting with Audio Paused")
@@ -296,7 +297,7 @@ async def start_audio(sid, data=None):
 
         print("Creating asyncio task for AudioLoop.run()")
         loop_task = asyncio.create_task(audio_loop.run())
-        
+
         # Add a done callback to catch silent failures in the loop
         def handle_loop_exit(task):
             try:
@@ -306,9 +307,9 @@ async def start_audio(sid, data=None):
             except Exception as e:
                 print(f"Audio Loop Crashed: {e}")
                 # You could emit 'error' here if you have context
-        
+
         loop_task.add_done_callback(handle_loop_exit)
-        
+
         print("Emitting 'Scarlett Started'")
         await sio.emit('status', {'msg': 'Scarlett Started'})
 
@@ -324,10 +325,10 @@ async def start_audio(sid, data=None):
                     printer_type=p.get("type", "moonraker"),
                     camera_url=p.get("camera_url")
                 )
-        
+
         # Start Printer Monitor
         asyncio.create_task(monitor_printers_loop())
-        
+
     except Exception as e:
         print(f"CRITICAL ERROR STARTING Scarlett: {e}")
         import traceback
@@ -345,12 +346,12 @@ async def monitor_printers_loop():
             if not agent.printers:
                 await asyncio.sleep(5)
                 continue
-                
+
             tasks = []
             for host, printer in agent.printers.items():
                 if printer.printer_type.value != "unknown":
                     tasks.append(agent.get_print_status(host))
-            
+
             if tasks:
                 results = await asyncio.gather(*tasks, return_exceptions=True)
                 for res in results:
@@ -359,13 +360,13 @@ async def monitor_printers_loop():
                     elif res:
                         # res is PrintStatus object
                         await sio.emit('print_status_update', res.to_dict())
-                        
+
         except asyncio.CancelledError:
             print("[SERVER] Printer Monitor Cancelled")
             break
         except Exception as e:
             print(f"[SERVER] Monitor Loop Error: {e}")
-            
+
         await asyncio.sleep(2) # Update every 2 seconds for responsiveness
 
 @sio.event
@@ -379,7 +380,7 @@ async def stop_audio(sid):
             asyncio.create_task(get_memory_engine().consolidate_pending())
         except Exception as exc:
             print(f"[SERVER] Could not flush memory buffer: {exc}")
-        audio_loop.stop() 
+        audio_loop.stop()
         try:
             from plugins.timer import bind_context as bind_timer_context
             bind_timer_context(None)
@@ -410,9 +411,9 @@ async def confirm_tool(sid, data):
     # data: { "id": "...", "confirmed": True/False }
     request_id = data.get('id')
     confirmed = data.get('confirmed', False)
-    
+
     print(f"[SERVER DEBUG] Received confirmation response for {request_id}: {confirmed}")
-    
+
     if audio_loop:
         audio_loop.resolve_tool_confirmation(request_id, confirmed)
     else:
@@ -422,11 +423,11 @@ async def confirm_tool(sid, data):
 async def shutdown(sid, data=None):
     """Gracefully shutdown the server when the application closes."""
     global audio_loop, loop_task, authenticator
-    
+
     print("[SERVER] ========================================")
     print("[SERVER] SHUTDOWN SIGNAL RECEIVED FROM FRONTEND")
     print("[SERVER] ========================================")
-    
+
     # Last-chance memory flush. Heuristics only, so it works offline and
     # finishes before the process dies; anything already consolidated was
     # handled in the background.
@@ -446,20 +447,20 @@ async def shutdown(sid, data=None):
         except Exception:
             pass
         audio_loop = None
-    
+
     # Cancel the loop task if running
     if loop_task and not loop_task.done():
         print("[SERVER] Cancelling loop task...")
         loop_task.cancel()
         loop_task = None
-    
+
     # Stop authenticator if running
     if authenticator:
         print("[SERVER] Stopping Authenticator...")
         authenticator.stop()
-    
+
     print("[SERVER] Graceful shutdown complete. Terminating process...")
-    
+
     # Force exit immediately - os._exit bypasses cleanup but ensures termination
     os._exit(0)
 
@@ -467,7 +468,7 @@ async def shutdown(sid, data=None):
 async def user_input(sid, data):
     text = data.get('text')
     print(f"[SERVER DEBUG] User input received: '{text}'")
-    
+
     if not audio_loop:
         print("[SERVER DEBUG] [Error] Audio loop is None. Cannot send text.")
         return
@@ -478,11 +479,11 @@ async def user_input(sid, data):
 
     if text:
         print(f"[SERVER DEBUG] Sending message to model: '{text}'")
-        
+
         # Log User Input to Project History
         if audio_loop and audio_loop.project_manager:
             audio_loop.project_manager.log_chat("User", text)
-            
+
         # Use the same 'send' method that worked for audio, as 'send_realtime_input' and 'send_client_content' seem unstable in this env
         # INJECT VIDEO FRAME IF AVAILABLE (VAD-style logic for Text Input)
         if audio_loop and audio_loop._latest_image_payload:
@@ -492,7 +493,7 @@ async def user_input(sid, data):
                 await audio_loop.session.send(input=audio_loop._latest_image_payload, end_of_turn=False)
             except Exception as e:
                 print(f"[SERVER DEBUG] Failed to send piggyback frame: {e}")
-                
+
         await audio_loop.session.send(input=text, end_of_turn=True)
         print(f"[SERVER DEBUG] Message sent to model successfully.")
 
@@ -526,13 +527,13 @@ async def save_memory(sid, data):
         # Generate filename
         # Use provided filename if available, else timestamp
         provided_name = data.get('filename')
-        
+
         if provided_name:
             # Simple sanitization
             if not provided_name.endswith('.txt'):
                 provided_name += '.txt'
             # Prevent directory traversal
-            filename = memory_dir / Path(provided_name).name 
+            filename = memory_dir / Path(provided_name).name
         else:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             filename = memory_dir / f"memory_{timestamp}.txt"
@@ -562,7 +563,7 @@ async def upload_memory(sid, data):
              print("[SERVER DEBUG] [Error] Audio loop is None. Cannot load memory.")
              await sio.emit('error', {'msg': "System not ready (Audio Loop inactive)"})
              return
-        
+
         if not audio_loop.session:
              print("[SERVER DEBUG] [Error] Session is None. Cannot load memory.")
              await sio.emit('error', {'msg': "System not ready (No active session)"})
@@ -571,7 +572,7 @@ async def upload_memory(sid, data):
         # Send to model
         print("Sending memory context to model...")
         context_msg = f"System Notification: The user has uploaded a long-term memory file. Please load the following context into your understanding. The format is a text log of previous conversations:\n\n{memory_text}"
-        
+
         await audio_loop.session.send(input=context_msg, end_of_turn=True)
         print("Memory context sent successfully.")
         await sio.emit('status', {'msg': 'Memory Loaded into Context'})
@@ -647,7 +648,7 @@ async def iterate_cad(sid, data):
     # data: { prompt: "make it bigger" }
     prompt = data.get('prompt')
     print(f"Received iterate_cad request: '{prompt}'")
-    
+
     if not audio_loop or not audio_loop.cad_agent:
         await sio.emit('error', {'msg': "CAD Agent not available"})
         return
@@ -656,11 +657,11 @@ async def iterate_cad(sid, data):
         # Notify user work has started
         await sio.emit('status', {'msg': 'Iterating design...'})
         await sio.emit('cad_status', {'status': 'generating'})
-        
+
         # Call the agent with project path
         cad_output_dir = str(audio_loop.project_manager.get_current_project_path() / "cad")
         result = await audio_loop.cad_agent.iterate_prototype(prompt, output_dir=cad_output_dir)
-        
+
         if result:
             info = f"{len(result.get('data', ''))} bytes (STL)"
             print(f"Sending updated CAD data: {info}")
@@ -674,7 +675,7 @@ async def iterate_cad(sid, data):
             await sio.emit('status', {'msg': 'Design updated'})
         else:
             await sio.emit('error', {'msg': 'Failed to update design'})
-            
+
     except Exception as e:
         print(f"Error iterating CAD: {e}")
         await sio.emit('error', {'msg': f"Iteration Error: {str(e)}"})
@@ -684,7 +685,7 @@ async def generate_cad(sid, data):
     # data: { prompt: "make a cube" }
     prompt = data.get('prompt')
     print(f"Received generate_cad request: '{prompt}'")
-    
+
     if not audio_loop or not audio_loop.cad_agent:
         await sio.emit('error', {'msg': "CAD Agent not available"})
         return
@@ -692,11 +693,11 @@ async def generate_cad(sid, data):
     try:
         await sio.emit('status', {'msg': 'Generating new design...'})
         await sio.emit('cad_status', {'status': 'generating'})
-        
+
         # Use generate_prototype based on prompt with project path
         cad_output_dir = str(audio_loop.project_manager.get_current_project_path() / "cad")
         result = await audio_loop.cad_agent.generate_prototype(prompt, output_dir=cad_output_dir)
-        
+
         if result:
             info = f"{len(result.get('data', ''))} bytes (STL)"
             print(f"Sending newly generated CAD data: {info}")
@@ -712,7 +713,7 @@ async def generate_cad(sid, data):
             await sio.emit('status', {'msg': 'Design generated'})
         else:
             await sio.emit('error', {'msg': 'Failed to generate design'})
-            
+
     except Exception as e:
         print(f"Error generating CAD: {e}")
         await sio.emit('error', {'msg': f"Generation Error: {str(e)}"})
@@ -732,7 +733,7 @@ async def prompt_web_agent(sid, data):
 @sio.event
 async def discover_printers(sid):
     print("Received discover_printers request")
-    
+
     # If audio_loop isn't ready yet, return saved printers from settings
     if not audio_loop:
         saved_printers = SETTINGS.get("printers", [])
@@ -754,7 +755,7 @@ async def discover_printers(sid):
             await sio.emit('printer_list', [])
             await sio.emit('status', {'msg': "Connect to Scarlett to enable printer discovery"})
             return
-        
+
     try:
         printers = await get_printer_agent().discover_printers()
         await sio.emit('printer_list', printers)
@@ -769,7 +770,7 @@ async def add_printer(sid, data):
     raw_host = data.get('host')
     name = data.get('name') or raw_host
     ptype = data.get('type', "moonraker")
-    
+
     # Parse port if present
     if ":" in raw_host:
         host, port_str = raw_host.split(":")
@@ -777,18 +778,18 @@ async def add_printer(sid, data):
     else:
         host = raw_host
         port = 80
-    
+
     print(f"Received add_printer request: {host}:{port} ({ptype})")
-    
+
     if not audio_loop:
         await sio.emit('error', {'msg': "Printer Agent not available"})
         return
-        
+
     try:
         # Add manually
         camera_url = data.get('camera_url')
         printer = get_printer_agent().add_printer_manually(name, host, port=port, printer_type=ptype, camera_url=camera_url)
-        
+
         # Save to settings
         new_printer_config = {
             "name": name,
@@ -797,26 +798,26 @@ async def add_printer(sid, data):
             "type": ptype,
             "camera_url": camera_url
         }
-        
+
         # Check if already exists to avoid duplicates
         exists = False
         for p in SETTINGS.get("printers", []):
             if p["host"] == host and p["port"] == port:
                 exists = True
                 break
-        
+
         if not exists:
             if "printers" not in SETTINGS:
                 SETTINGS["printers"] = []
             SETTINGS["printers"].append(new_printer_config)
             save_settings()
             print(f"[SERVER] Saved printer {name} to settings.")
-        
+
         # Probe to confirm/correct type
         print(f"Probing {host} to confirm type...")
-        # Try port 7125 (Moonraker) and 4408 (Fluidd/K1) 
+        # Try port 7125 (Moonraker) and 4408 (Fluidd/K1)
         ports_to_try = [80, 7125, 4408]
-        
+
         actual_type = "unknown"
         for port in ports_to_try:
              found_type = await get_printer_agent()._probe_printer_type(host, port)
@@ -826,16 +827,16 @@ async def add_printer(sid, data):
                  if port != 80:
                      printer.port = port
                  break
-        
+
         if actual_type != "unknown" and actual_type != printer.printer_type:
              printer.printer_type = actual_type
              print(f"Corrected type to {actual_type.value} on port {printer.port}")
-             
+
         # Refresh list for everyone
         printers = [p.to_dict() for p in get_printer_agent().printers.values()]
         await sio.emit('printer_list', printers)
         await sio.emit('status', {'msg': f"Added printer: {name}"})
-        
+
     except Exception as e:
         print(f"Error adding printer: {e}")
         await sio.emit('error', {'msg': f"Failed to add printer: {str(e)}"})
@@ -844,22 +845,22 @@ async def add_printer(sid, data):
 async def print_stl(sid, data):
     print(f"Received print_stl request: {data}")
     # data: { stl_path: "path/to.stl" | "current", printer: "name_or_ip", profile: "optional" }
-    
+
     if not audio_loop:
         await sio.emit('error', {'msg': "Printer Agent not available"})
         return
-        
+
     try:
         stl_path = data.get('stl_path', 'current')
         printer_name = data.get('printer')
         profile = data.get('profile')
-        
+
         if not printer_name:
              await sio.emit('error', {'msg': "No printer specified"})
              return
-             
+
         await sio.emit('status', {'msg': f"Preparing print for {printer_name}..."})
-        
+
         # Get current project path for resolution
         current_project_path = None
         if audio_loop and audio_loop.project_manager:
@@ -868,7 +869,7 @@ async def print_stl(sid, data):
 
         # Resolve STL path before slicing so we can preview it
         resolved_stl = get_printer_agent()._resolve_file_path(stl_path, current_project_path)
-        
+
         if resolved_stl and os.path.exists(resolved_stl):
             # Open the STL in the CAD module for preview
             try:
@@ -877,7 +878,7 @@ async def print_stl(sid, data):
                     stl_data = f.read()
                 stl_b64 = base64.b64encode(stl_data).decode('utf-8')
                 stl_filename = os.path.basename(resolved_stl)
-                
+
                 print(f"[SERVER] Opening STL in CAD module: {stl_filename}")
                 await sio.emit('cad_data', {
                     'format': 'stl',
@@ -886,7 +887,7 @@ async def print_stl(sid, data):
                 })
             except Exception as e:
                 print(f"[SERVER] Warning: Could not preview STL: {e}")
-        
+
         # Progress Callback
         async def on_slicing_progress(percent, message):
             await sio.emit('slicing_progress', {
@@ -898,16 +899,16 @@ async def print_stl(sid, data):
                  await sio.emit('status', {'msg': f"Slicing: {percent}%"})
 
         result = await get_printer_agent().print_stl(
-            stl_path, 
-            printer_name, 
+            stl_path,
+            printer_name,
             profile,
             progress_callback=on_slicing_progress,
             root_path=current_project_path
         )
-        
+
         await sio.emit('print_result', result)
         await sio.emit('status', {'msg': f"Print Job: {result.get('status', 'unknown')}"})
-        
+
     except Exception as e:
         print(f"Error printing STL: {e}")
         await sio.emit('error', {'msg': f"Print Failed: {str(e)}"})
@@ -919,7 +920,7 @@ async def get_slicer_profiles(sid):
     if not audio_loop:
         await sio.emit('error', {'msg': "Printer Agent not available"})
         return
-    
+
     try:
         profiles = get_printer_agent().get_available_profiles()
         await sio.emit('slicer_profiles', profiles)
@@ -1002,13 +1003,13 @@ async def get_settings(sid):
 async def update_settings(sid, data):
     # Generic update
     print(f"Updating settings: {data}")
-    
+
     # Handle specific keys if needed
     if "tool_permissions" in data:
         SETTINGS["tool_permissions"].update(data["tool_permissions"])
         if audio_loop:
             audio_loop.update_permissions(SETTINGS["tool_permissions"])
-            
+
     if "face_auth_enabled" in data:
         SETTINGS["face_auth_enabled"] = data["face_auth_enabled"]
         # If turned OFF, maybe emit auth status true?
@@ -1016,7 +1017,7 @@ async def update_settings(sid, data):
              await sio.emit('auth_status', {'authenticated': True})
              # Stop auth loop if running?
              if authenticator:
-                 authenticator.stop() 
+                 authenticator.stop()
 
     if "camera_flipped" in data:
         SETTINGS["camera_flipped"] = data["camera_flipped"]
@@ -1037,7 +1038,7 @@ async def update_tool_permissions(sid, data):
     print(f"Updating permissions (legacy event): {data}")
     SETTINGS["tool_permissions"].update(data)
     save_settings()
-    
+
     if audio_loop:
         audio_loop.update_permissions(SETTINGS["tool_permissions"])
     # Broadcast update to all
@@ -1051,10 +1052,10 @@ async def update_tool_permissions(sid, data):
 async def execute_cmd(sid, data):
     command = data.get('command', '')
     print(f"[CMD] Executing: {command}")
-    
+
     try:
         result = await cmd_agent.execute_command(command)
-        
+
         if result.get('clear'):
             await sio.emit('cmd_clear', room=sid)
         elif 'error' in result:
@@ -1065,7 +1066,7 @@ async def execute_cmd(sid, data):
                 'current_dir': result.get('current_dir'),
                 'from_ai': result.get('from_ai', False)
             }, room=sid)
-            
+
     except Exception as e:
         print(f"[CMD] Error: {e}")
         await sio.emit('cmd_error', {'error': str(e)}, room=sid)
@@ -1082,7 +1083,7 @@ async def get_cmd_status(sid):
 async def autocomplete_cmd(sid, data):
     partial = data.get('partial', '')
     matches = cmd_agent.get_autocomplete(partial)
-    
+
     if matches:
         await sio.emit('cmd_autocomplete', {'matches': matches}, room=sid)
 
@@ -1331,7 +1332,7 @@ async def update_settings_data(data: dict):
         SETTINGS["camera_flipped"] = data["camera_flipped"]
     if "tool_permissions" in data:
         SETTINGS["tool_permissions"].update(data["tool_permissions"])
-    
+
     # Add these lines for devices and cursor
     if "cursor_sensitivity" in data:
         SETTINGS["cursor_sensitivity"] = data["cursor_sensitivity"]
@@ -1341,16 +1342,16 @@ async def update_settings_data(data: dict):
         SETTINGS["selected_speaker"] = data["selected_speaker"]
     if "selected_webcam" in data:
         SETTINGS["selected_webcam"] = data["selected_webcam"]
-        
+
     save_settings()
-    
+
     if audio_loop:
         audio_loop.update_permissions(SETTINGS["tool_permissions"])
-        
+
     # Notify frontend to update devices live
     if sio:
         await sio.emit('settings', SETTINGS)
-        
+
     return JSONResponse(status_code=200, content={"status": "success"})
 
 # --- Environment Variables API ---
@@ -1368,10 +1369,10 @@ async def get_env_data():
                 key, value = line.split("=", 1)
                 key = key.strip()
                 value = value.strip()
-                
+
                 if len(value) >= 2 and ((value[0] == '"' and value[-1] == '"') or (value[0] == "'" and value[-1] == "'")):
                     value = value[1:-1]
-                    
+
                 vars_list.append({"key": key, "value": value})
     return {"vars": vars_list}
 
@@ -1387,7 +1388,7 @@ async def update_env_data(data: dict):
                 if not (value.startswith('"') and value.endswith('"')) and not (value.startswith("'") and value.endswith("'")):
                     value = f'"{value}"'
             lines.append(f"{key}={value}")
-    
+
     try:
         ENV_FILE_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
         load_dotenv(ENV_FILE_PATH, override=True)
@@ -1395,12 +1396,12 @@ async def update_env_data(data: dict):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
 
-    
+
 if __name__ == "__main__":
     uvicorn.run(
-        "server:app_socketio", 
-        host="127.0.0.1", 
-        port=8000, 
+        "server:app_socketio",
+        host="127.0.0.1",
+        port=8000,
         reload=False, # Reload enabled causes spawn of worker which might miss the event loop policy patch
         loop="asyncio",
         reload_excludes=["temp_cad_gen.py", "output.stl", "*.stl"]
