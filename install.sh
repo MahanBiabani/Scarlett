@@ -9,7 +9,7 @@ MIN_PY_MINOR=11
 MIN_NODE_MAJOR=18
 NVM_VERSION="v0.40.1"
 
-USE_PROXY=0
+USE_PROXY=1
 SKIP_SYSTEM=0
 SKIP_PLAYWRIGHT=0
 MAKE_DESKTOP=0
@@ -19,12 +19,12 @@ usage() {
 Scarlett installer for Linux
 
 Remote:  curl -fsSL https://raw.githubusercontent.com/MahanBiabani/Test_Scarlett/main/install.sh | bash
-         curl -fsSL <url> | bash -s -- --proxy --desktop
+         curl -fsSL <url> | bash -s -- --desktop
 Local:   bash install.sh [options]
 
 Options:
   --dir PATH          where to clone the repo (default: ~/Projects/Scarlett)
-  --proxy             download through proxychains4 (git, pip, npm, playwright)
+  --no-proxy          download directly instead of through proxychains4 (the default)
   --desktop           create a launcher script and an app-menu entry
   --skip-system       do not install system packages
   --skip-playwright   do not download the Playwright browser
@@ -40,6 +40,7 @@ USAGE
 while [ $# -gt 0 ]; do
     case "$1" in
         --proxy) USE_PROXY=1 ;;
+        --no-proxy) USE_PROXY=0 ;;
         --desktop) MAKE_DESKTOP=1 ;;
         --skip-system) SKIP_SYSTEM=1 ;;
         --skip-playwright) SKIP_PLAYWRIGHT=1 ;;
@@ -70,11 +71,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 if [ "$(id -u)" -eq 0 ]; then SUDO=""; else SUDO="sudo"; fi
 
 PX=()
-if [ "$USE_PROXY" -eq 1 ]; then
-    have proxychains4 || die "--proxy needs proxychains4 installed first (pacman: proxychains-ng, apt: proxychains4)"
-    PX=(proxychains4 -q)
-fi
-
+PROXY_CONF=""
 ROOT=""
 VENV=""
 PM="none"
@@ -100,19 +97,26 @@ os_id() {
 pm_refresh() {
     [ "$PM_REFRESHED" -eq 1 ] && return 0
     case "$PM" in
-        apt) $SUDO apt-get update ;;
-        zypper) $SUDO zypper --non-interactive refresh ;;
+        apt) $SUDO "${PX[@]}" apt-get update ;;
+        zypper) $SUDO "${PX[@]}" zypper --non-interactive refresh ;;
     esac
     PM_REFRESHED=1
 }
 
 pm_install() {
     case "$PM" in
-        pacman) $SUDO pacman -S --needed --noconfirm "$@" ;;
-        apt) $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" ;;
-        dnf) $SUDO dnf install -y "$@" ;;
-        zypper) $SUDO zypper --non-interactive install --no-recommends "$@" ;;
+        pacman) $SUDO "${PX[@]}" pacman -S --needed --noconfirm "$@" ;;
+        apt) $SUDO "${PX[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" ;;
+        dnf) $SUDO "${PX[@]}" dnf install -y "$@" ;;
+        zypper) $SUDO "${PX[@]}" zypper --non-interactive install --no-recommends "$@" ;;
         *) return 1 ;;
+    esac
+}
+
+proxychains_pkg() {
+    case "$PM" in
+        apt) echo proxychains4 ;;
+        pacman|dnf|zypper) echo proxychains-ng ;;
     esac
 }
 
@@ -137,9 +141,16 @@ enable_rpmfusion() {
 }
 
 install_base_tools() {
-    step "Base tools (git, curl)"
-    if have git && have curl; then
-        ok "git and curl present"
+    step "Base tools (git, curl, proxychains)"
+    local missing=()
+    have git || missing+=(git)
+    have curl || missing+=(curl)
+    if [ "$USE_PROXY" -eq 1 ] && ! have proxychains4 && [ "$PM" != "none" ]; then
+        missing+=("$(proxychains_pkg)")
+    fi
+
+    if [ "${#missing[@]}" -eq 0 ]; then
+        ok "All present"
         return 0
     fi
     if [ "$SKIP_SYSTEM" -eq 1 ] || [ "$PM" = "none" ]; then
@@ -149,13 +160,35 @@ install_base_tools() {
     fi
     need_sudo_check
     pm_refresh
-    case "$PM" in
-        pacman) pm_install git curl ca-certificates ;;
-        apt) pm_install git curl ca-certificates ;;
-        dnf) pm_install git curl ca-certificates ;;
-        zypper) pm_install git curl ca-certificates ;;
-    esac
-    ok "git and curl installed"
+    pm_install "${missing[@]}" ca-certificates
+    ok "Installed: ${missing[*]}"
+}
+
+find_proxy_conf() {
+    local c
+    for c in "${PROXYCHAINS_CONF_FILE:-}" "$PWD/proxychains.conf" "$HOME/.proxychains/proxychains.conf" /etc/proxychains.conf /etc/proxychains4.conf /etc/proxychains/proxychains.conf; do
+        if [ -n "$c" ] && [ -f "$c" ]; then
+            echo "$c"
+            return 0
+        fi
+    done
+    return 1
+}
+
+setup_proxy() {
+    step "Proxy"
+    if [ "$USE_PROXY" -eq 0 ]; then
+        warn "Disabled (--no-proxy), everything downloads directly"
+        return 0
+    fi
+    have proxychains4 || die "proxychains4 is not installed. Install it (pacman: proxychains-ng, apt: proxychains4) or use --no-proxy"
+    PROXY_CONF="$(find_proxy_conf)" || die "No proxychains config found. Create /etc/proxychains.conf or ~/.proxychains/proxychains.conf, or use --no-proxy"
+    PX=(env "PROXYCHAINS_CONF_FILE=$PROXY_CONF" proxychains4 -q)
+    if "${PX[@]}" curl -fsS -o /dev/null --max-time 25 https://pypi.org/simple/pip/; then
+        ok "All downloads go through proxychains4 ($PROXY_CONF)"
+    else
+        die "proxychains4 cannot reach the internet with $PROXY_CONF. Start your proxy or fix the config, or use --no-proxy"
+    fi
 }
 
 resolve_root() {
@@ -405,7 +438,10 @@ install_frontend() {
     else
         "${PX[@]}" npm install --no-audit --no-fund
     fi
-    [ -x "$ROOT/node_modules/electron/dist/electron" ] || warn "Electron binary is missing, re-run with --skip-system (add --proxy if downloads are blocked)"
+    if [ ! -f "$ROOT/node_modules/electron/path.txt" ]; then
+        warn "npm did not download the Electron binary (npm 12+ blocks install scripts), fetching it now"
+        "${PX[@]}" node "$ROOT/node_modules/electron/install.js" || die "Electron download failed. Check your proxy, or set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ and re-run"
+    fi
     ok "Node packages installed"
 }
 
@@ -493,6 +529,7 @@ PY
 main() {
     detect_pm
     install_base_tools
+    setup_proxy
     resolve_root
     install_system
     ensure_node

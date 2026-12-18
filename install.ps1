@@ -220,7 +220,10 @@ try {
 } finally {
     Pop-Location
 }
-if (-not (Test-Path (Join-Path $Root 'node_modules\electron\dist\electron.exe'))) { Warn 'Electron binary is missing, re-run the installer' }
+if (-not (Test-Path (Join-Path $Root 'node_modules\electron\path.txt'))) {
+    Warn 'npm did not download the Electron binary (npm 12+ blocks install scripts), fetching it now'
+    Run-Native { & node (Join-Path $Root 'node_modules\electron\install.js') } 'Electron download failed. Set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ and re-run'
+}
 Ok 'Node packages installed'
 
 Step 'Launcher'
