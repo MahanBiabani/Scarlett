@@ -44,7 +44,6 @@ src.zip
 Scarlett.zip
 settings.json
 **/token.json
-**/credentials.json
 miniconda.exebackend/structured_data.json  
 backend/structured_data.json.bak  
 backend/memory_notes/ 
