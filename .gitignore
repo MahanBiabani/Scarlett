@@ -43,7 +43,6 @@ cad_test_output
 src.zip
 Scarlett.zip
 settings.json
-**/credentials.json
 **/token.json
 miniconda.exebackend/structured_data.json  
 backend/structured_data.json.bak  
