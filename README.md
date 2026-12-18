@@ -11,7 +11,7 @@ Scarlett runs as a small **Electron desktop app** (React frontend) talking to a 
 
 ---
 
-## Table of Contents
+
 
 ---
 
@@ -188,7 +188,7 @@ This produces a `.splugin` file, installable by anyone through **Settings → Fu
 
 ## Platform Support
 
-Scarlett is currently **built and tested on Linux only** and its highly reccommended to use linux but it might work on Windows or MacOS. Several plugins assume a Windows environment:
+Scarlett is currently **built and tested on Linux only** and its highly recommended to use linux but it might work on Windows or MacOS. Several plugins assume a Windows environment:
 
 - Printer/smart-home discovery tools use Windows-oriented networking calls in places
 
