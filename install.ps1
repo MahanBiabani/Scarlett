@@ -220,10 +220,26 @@ try {
 } finally {
     Pop-Location
 }
-if (-not (Test-Path (Join-Path $Root 'node_modules\electron\path.txt'))) {
-    Warn 'npm did not download the Electron binary (npm 12+ blocks install scripts), fetching it now'
-    Run-Native { & node (Join-Path $Root 'node_modules\electron\install.js') } 'Electron download failed. Set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ and re-run'
+$electronPath = Join-Path $Root 'node_modules\electron\path.txt'
+if (-not (Test-Path $electronPath)) {
+    Warn 'Electron binary is missing (npm 12+ blocks install scripts), fetching it now'
+    & node (Join-Path $Root 'node_modules\electron\install.js')
 }
+if (-not (Test-Path $electronPath)) {
+    Warn "Electron's installer exited without extracting the binary on Node $(node -v), extracting the downloaded zip directly"
+    $pkgDir = Join-Path $Root 'node_modules\electron'
+    $version = (Get-Content (Join-Path $pkgDir 'package.json') -Raw | ConvertFrom-Json).version
+    $cacheRoot = if ($env:electron_config_cache) { $env:electron_config_cache } elseif ($env:ELECTRON_CACHE) { $env:ELECTRON_CACHE } else { Join-Path $env:LOCALAPPDATA 'electron\Cache' }
+    $zip = Get-ChildItem -Path $cacheRoot -Recurse -Filter "electron-v$version-win32-*.zip" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($zip) {
+        $dist = Join-Path $pkgDir 'dist'
+        Expand-Archive -Path $zip.FullName -DestinationPath $dist -Force
+        $typedefs = Join-Path $dist 'electron.d.ts'
+        if (Test-Path $typedefs) { Move-Item $typedefs (Join-Path $pkgDir 'electron.d.ts') -Force }
+        [IO.File]::WriteAllText($electronPath, 'electron.exe')
+    }
+}
+if (-not (Test-Path $electronPath)) { Die 'Electron download failed. Set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ and re-run' }
 Ok 'Node packages installed'
 
 Step 'Launcher'
