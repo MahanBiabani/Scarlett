@@ -549,8 +549,4 @@ Run it:
   proxychains4 python backend/server.py
   npm run dev                                (second terminal)
 SUMMARY
-    [ "$MAKE_DESKTOP" -eq 1 ] && printf '\nOr start it from your app menu, or run %s/launch.sh\n' "$ROOT"
-    return 0
-}
 
-main
