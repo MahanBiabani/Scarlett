@@ -2,7 +2,7 @@
     "id": "web",
     "name": "Web Agent",
     "version": "2.0.0",
-    "description": "Browses the web autonomously using browser-use + Gemma 4 (Google AI Studio free tier). Streams a live browser view to the UI and pauses for human confirmation before sensitive actions like payments.",
+    "description": "Browses the web autonomously using browser-use. Streams a live browser view to the UI and pauses for human confirmation before sensitive actions like payments.",
     "author": "Scarlett",
     "frontend": [
         {
@@ -21,7 +21,7 @@
     "npm_dependencies": {},
     "env_vars": [
         {
-            "key": "GOOGLE_API_KEY",
+            "key": "GEMINI_API_KEY",
             "description": "Google AI Studio API key (free at aistudio.google.com/apikey). Used for Gemma 4 32B."
         }
     ],
