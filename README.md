@@ -11,7 +11,21 @@ Scarlett runs as a small **Electron desktop app** (React frontend) talking to a 
 
 ---
 
+## Table of Contents
 
+- [What It Can Do](#what-it-can-do)
+- [Architecture](#architecture)
+- [Plugin System](#plugin-system)
+- [Getting Started](#getting-started)
+  - [Quick Install](#quick-install-recommended)
+  - [Configure Environment Variables](#4-configure-environment-variables)
+  - [Run It](#5-run-it)
+- [Writing Your Own Plugin](#writing-your-own-plugin)
+- [Platform Support](#platform-support)
+- [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
+- [Credits](#credits)
+- [License](#license)
 
 ---
 
