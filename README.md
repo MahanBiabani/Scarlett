@@ -212,7 +212,7 @@ Scarlett is currently **built and tested on Linux only** and its highly recommen
 |---|---|
 | Electron window never opens | Confirm `electron/main.js`, `index.html`, `vite.config.js`, `tailwind.config.js` exist at the repo root — they're required but not always present in every checkout. |
 | `npm run dev` hangs on "waiting for Vite" | Port `5173` may already be in use by another process — stop it or change the Vite port in `vite.config.js`. |
-| Backend fails to start / import errors | Make sure your virtual environment is activated before `pip install -r requirements.txt`, and that you're on Python 3.11+ (`python --version`). |
+| Backend fails to start / import errors | Make sure your virtual environment is activated before `pip install -r requirements.txt`. |
 | `playwright install` fails or browser doesn't launch | Re-run `playwright install` inside the activated venv; on Linux you may also need `playwright install-deps`. |
 | No response after hitting the mic button | Check `GEMINI_API_KEY` is set in `backend/.env` (or via Full Settings) and that the key has Live API access. |
 | Email plugin errors on first use | Confirm `credentials.json` is in `backend/plugins/email/` and you completed the [OAuth flow](#google-oauth-setup-gmail); delete `token.json` and retry if a previous auth attempt was interrupted. |
