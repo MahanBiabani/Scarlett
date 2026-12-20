@@ -28,3 +28,4 @@ python-kasa<0.14
 ddgs
 browser-use>=1.0,<2
 python-vlc
+aiogram
