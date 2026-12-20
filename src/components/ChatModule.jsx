@@ -1,16 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 
+const messageKind = (sender) => {
+    const name = String(sender || '').toLowerCase();
+    if (name === 'system') return 'system';
+    if (name === 'you' || name === 'user') return 'mine';
+    return 'theirs';
+};
+
 const ChatModule = ({
     messages,
     inputValue,
     setInputValue,
-    handleSend,
-    isModularMode,
-    activeDragElement,
-    position,
-    width = 672, // default max-w-2xl
-    height,
-    onMouseDown
+    handleSend
 }) => {
     const messagesEndRef = useRef(null);
 
@@ -23,51 +24,50 @@ const ChatModule = ({
     }, [messages]);
 
     return (
-        <div
-            id="chat"
-            onMouseDown={onMouseDown}
-            className={`absolute px-6 py-4 pointer-events-auto transition-all duration-200 
-            backdrop-blur-xl bg-black/40 border border-white/10 shadow-2xl rounded-2xl
-            ${isModularMode ? (activeDragElement === 'chat' ? 'ring-2 ring-green-500' : 'ring-1 ring-yellow-500/30') : ''}
-        `}
-            style={{
-                left: position.x,
-                top: position.y,
-                transform: 'translate(65%, -56%)', // Aligned top-center
-                width: 400,
-                height: height
-            }}
-        >
-            <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-5 pointer-events-none mix-blend-overlay"></div>
+        <section id="chat" className="chat">
+            <div className="chat-log">
+                {messages.length === 0 && (
+                    <p className="chat-empty">Nothing yet. Unmute the microphone and talk, or type a message below.</p>
+                )}
 
-            <div
-                className="flex flex-col gap-3 overflow-y-auto mb-4 scrollbar-hide mask-image-gradient relative z-10"
-                style={{ height: height ? `calc(${height}px - 90px)` : '15rem' }}
-            >
-                {messages.slice(-15).map((msg, i) => (
-                    <div key={i} className="text-sm border-l-2 border-red-800/50 pl-3 py-1">
-                        <span className="text-red-600 font-mono text-xs opacity-70">[{msg.time}]</span> <span className="font-bold text-red-300 drop-shadow-sm">{msg.sender}</span>
-                        <div className="text-gray-300 mt-1 leading-relaxed">{msg.text}</div>
-                    </div>
-                ))}
+                {messages.slice(-15).map((msg, i) => {
+                    const kind = messageKind(msg.sender);
+
+                    if (kind === 'system') {
+                        return (
+                            <p key={i} className="msg-system">
+                                <time>{msg.time}</time>
+                                <span dir="auto">{msg.text}</span>
+                            </p>
+                        );
+                    }
+
+                    return (
+                        <article key={i} className={`msg msg-${kind}`}>
+                            <header className="msg-meta">
+                                <span className="msg-name">{msg.sender}</span>
+                                <time className="msg-time">{msg.time}</time>
+                            </header>
+                            <p className="msg-text" dir="auto">{msg.text}</p>
+                        </article>
+                    );
+                })}
                 <div ref={messagesEndRef} />
             </div>
 
-            <div className="flex gap-2 absolute z-10 bottom-4 left-6 right-6">
+            <div className="chat-compose">
                 <input
                     type="text"
+                    dir="auto"
                     value={inputValue}
                     onChange={(e) => setInputValue(e.target.value)}
                     onKeyDown={handleSend}
-                    placeholder="INITIALIZE COMMAND..."
-                    className="flex-1 bg-black/40 border border-red-700/30 rounded-lg p-3 text-red-50 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-400/50 transition-all placeholder-red-800/50 backdrop-blur-sm"
-                    style={{
-                        transform: 'translate(-6%, 0%)'
-                    }}
+                    placeholder="Message Scarlett"
+                    aria-label="Message Scarlett"
+                    className="field"
                 />
             </div>
-            {isModularMode && <div className={`absolute -top-6 left-0 text-xs font-bold tracking-widest ${activeDragElement === 'chat' ? 'text-green-500' : 'text-yellow-500/50'}`}>CHAT MODULE</div>}
-        </div>
+        </section>
     );
 };
 

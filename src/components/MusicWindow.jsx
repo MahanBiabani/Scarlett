@@ -30,7 +30,6 @@ const MusicWindow = ({
     const [isSeeking, setIsSeeking] = useState(false);
     const [localTime, setLocalTime] = useState(0);
 
-    // ====================== دریافت وضعیت از سرور ======================
     useEffect(() => {
         if (!socket) return;
 
@@ -69,7 +68,6 @@ const MusicWindow = ({
         socket.on("music_state", handleMusicState);
         socket.on("music_tick", handleTick);
 
-        // درخواست وضعیت فعلی هنگام باز شدن پنجره
         socket.emit("music_state_request");
 
         return () => {
@@ -78,7 +76,6 @@ const MusicWindow = ({
         };
     }, [socket, isSeeking]);
 
-    // ====================== کنترل‌های پلیر ======================
     const playPause = () => {
         socket?.emit(isPlaying ? "music_pause" : "music_play");
     };
@@ -93,7 +90,7 @@ const MusicWindow = ({
 
     const stop = () => {
         socket?.emit("music_stop");
-        onClose?.(); // بستن پنجره توسط App.jsx
+        onClose?.();
     };
 
     const seek = (value) => {
@@ -103,10 +100,7 @@ const MusicWindow = ({
 
     const commitSeek = (value) => {
         socket.emit("music_seek", { position: value });
-        
-        // Wait 800ms before accepting backend tick updates.
-        // This gives the backend and VLC player time to settle, 
-        // preventing the slider from snapping back.
+
         setTimeout(() => {
             setIsSeeking(false);
         }, 800);
@@ -117,13 +111,10 @@ const MusicWindow = ({
         socket?.emit("music_volume", { volume: value });
     };
 
-    // ====================== رندر کامپوننت ======================
     return (
         <div
             id="music"
-            className={`absolute flex flex-col p-4 rounded-xl backdrop-blur-md bg-black/60 border border-purple-500/30 select-none transition-all duration-200
-                ${activeDragElement === "music" ? "ring-2 ring-purple-500 shadow-[0_0_30px_rgba(168,85,247,0.3)]" : "shadow-[0_0_20px_rgba(0,0,0,0.45)]"}
-            `}
+            className={`win music${activeDragElement === "music" ? " is-dragging" : ""}`}
             style={{
                 left: position?.x || window.innerWidth / 2,
                 top: position?.y || window.innerHeight / 2,
@@ -134,111 +125,87 @@ const MusicWindow = ({
                 zIndex: zIndex
             }}
         >
-            {/* HEADER (Drag Handle) */}
             <div
                 data-drag-handle
-                onMouseDown={(e) => onMouseDown && onMouseDown(e, 'music')} // ارسال رویداد درگ به App.jsx
-                className="flex items-center justify-between pb-2 border-b border-white/10 cursor-grab active:cursor-grabbing"
+                onMouseDown={(e) => onMouseDown && onMouseDown(e, 'music')}
+                className="win-head"
             >
-                <div className="flex items-center gap-2">
-                    <Music size={14} className="text-purple-400" />
-                    <span className="text-purple-300 font-bold text-sm tracking-wider">
-                        MUSIC PLAYER
-                    </span>
-                </div>
+                <span className="win-title">
+                    <Music size={14} />
+                    Music
+                </span>
 
-                <button
-                    onClick={stop}
-                    className="text-white/40 hover:text-white transition-colors"
-                >
+                <button onClick={stop} className="icon-btn" aria-label="Stop and close">
                     <X size={16} />
                 </button>
             </div>
 
-            {/* COVER ART */}
-            <div className="mt-4 flex flex-col items-center">
-                <div
-                    className={`
-                        w-44 h-44
-                        rounded-xl
-                        overflow-hidden
-                        border border-purple-500/30
-                        shadow-[0_0_25px_rgba(168,85,247,0.2)]
-                        transition-transform duration-700
-                        ${isPlaying ? "scale-[1.02]" : ""}
-                    `}
-                >
+            <div className="music-body">
+                <div className="music-cover">
                     {track.thumb && !thumbError ? (
                         <img
                             src={track.thumb}
                             alt={track.title}
-                            className="w-full h-full object-cover"
                             onError={() => setThumbError(true)}
                         />
                     ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-zinc-800">
-                            <Disc3 size={80} className="text-zinc-500" />
+                        <div className="music-cover-empty">
+                            <Disc3 size={72} />
                         </div>
                     )}
                 </div>
 
-                {/* TRACK INFO */}
-                <div className="mt-3 text-center">
-                    <div className="text-white font-semibold text-sm truncate w-[240px]">
-                        {track.title}
-                    </div>
-                    <div className="text-white/50 text-xs truncate w-[240px]">
+                <div className="music-info">
+                    <div className="music-title" title={track.title} dir="auto">{track.title}</div>
+                    <div className="music-artist" dir="auto">
                         {track.artist}{track.album ? ` — ${track.album}` : ""}
                     </div>
-                    <div className="text-[11px] text-purple-300 mt-1">
-                        {formatTime(currentTime)} / {formatTime(duration)}
-                    </div>
                 </div>
-            </div>
 
-            {/* SEEK BAR */}
-            <div className="mt-4 px-1">
-                <input
-                    type="range"
-                    min={0}
-                    max={duration || 100}
-                    value={localTime}
-                    onMouseDown={() => setIsSeeking(true)}
-                    onChange={(e) => seek(Number(e.target.value))}
-                    onMouseUp={(e) => commitSeek(Number(e.target.value))}
-                    className="w-full accent-purple-500 cursor-pointer"
-                />
-            </div>
+                <div className="music-seek">
+                    <span className="music-time">{formatTime(currentTime)}</span>
+                    <input
+                        type="range"
+                        min={0}
+                        max={duration || 100}
+                        value={localTime}
+                        onMouseDown={() => setIsSeeking(true)}
+                        onChange={(e) => seek(Number(e.target.value))}
+                        onMouseUp={(e) => commitSeek(Number(e.target.value))}
+                        className="range"
+                        aria-label="Seek"
+                    />
+                    <span className="music-time">{formatTime(duration)}</span>
+                </div>
 
-            {/* PLAYBACK CONTROLS */}
-            <div className="flex items-center justify-center gap-6 mt-5">
-                <button onClick={prev} className="text-white/60 hover:text-white hover:scale-110 transition-all">
-                    <SkipBack size={22} />
-                </button>
+                <div className="music-controls">
+                    <button onClick={prev} className="icon-btn icon-btn-lg" aria-label="Previous track">
+                        <SkipBack size={20} />
+                    </button>
 
-                <button
-                    onClick={playPause}
-                    className="w-14 h-14 flex items-center justify-center rounded-full bg-purple-500/20 hover:bg-purple-500/30 hover:scale-105 transition-all text-purple-300 shadow-[0_0_20px_rgba(168,85,247,0.25)]"
-                >
-                    {isPlaying ? <Pause size={24} /> : <Play size={24} />}
-                </button>
+                    <button
+                        onClick={playPause}
+                        className="music-play"
+                        aria-label={isPlaying ? "Pause" : "Play"}
+                    >
+                        {isPlaying ? <Pause size={22} /> : <Play size={22} />}
+                    </button>
 
-                <button onClick={next} className="text-white/60 hover:text-white hover:scale-110 transition-all">
-                    <SkipForward size={22} />
-                </button>
-            </div>
+                    <button onClick={next} className="icon-btn icon-btn-lg" aria-label="Next track">
+                        <SkipForward size={20} />
+                    </button>
+                </div>
 
-            {/* VOLUME CONTROL */}
-            <div className="mt-auto pt-5">
-                <div className="flex items-center gap-3">
-                    <Volume2 size={16} className="text-white/50" />
+                <div className="music-volume">
+                    <Volume2 size={16} />
                     <input
                         type="range"
                         min={0}
                         max={100}
                         value={volume}
                         onChange={(e) => changeVolume(Number(e.target.value))}
-                        className="w-full accent-purple-500"
+                        className="range"
+                        aria-label="Volume"
                     />
                 </div>
             </div>

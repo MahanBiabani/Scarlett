@@ -3,7 +3,6 @@ import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { Code2, X, Copy, Check, FileCode } from "lucide-react";
 
-// Small color dot per language, purely cosmetic (mirrors VS Code's file-type colors)
 const LANGUAGE_COLORS = {
     python: "#3572A5",
     javascript: "#f1c40f",
@@ -43,12 +42,11 @@ const CodeViewerWindow = ({
     const [activeIndex, setActiveIndex] = useState(0);
     const [copied, setCopied] = useState(false);
 
-    // Seed from whatever was passed in initially
     useEffect(() => {
         if (data && (data.files?.length || data.title || data.note)) {
             setState({ title: data.title || "", note: data.note || "", files: data.files || [] });
         }
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    }, []);
 
     useEffect(() => {
         if (!socket) return;
@@ -91,15 +89,13 @@ const CodeViewerWindow = ({
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
         } catch (e) {
-            // Clipboard API unavailable - silently ignore
         }
     };
 
     return (
         <div
             id="code_viewer"
-            className={`absolute flex flex-col rounded-xl backdrop-blur-xl bg-black/40 border border-white/10 shadow-2xl overflow-hidden select-none transition-all duration-200
-                ${activeDragElement === "code_viewer" ? "ring-2 ring-cyan-500 bg-cyan-500/10" : ""}`}
+            className={`win codeviewer${activeDragElement === "code_viewer" ? " is-dragging" : ""}`}
             style={{
                 left: position?.x || window.innerWidth / 2,
                 top: position?.y || window.innerHeight / 2,
@@ -110,53 +106,45 @@ const CodeViewerWindow = ({
                 zIndex: zIndex,
             }}
         >
-            {/* Header Bar - Drag Handle */}
             <div
                 data-drag-handle
                 onMouseDown={(e) => onMouseDown && onMouseDown(e, "code_viewer")}
-                className="h-8 flex items-center justify-between px-2 border-b border-white/10 cursor-grab active:cursor-grabbing shrink-0"
+                className="win-head"
             >
-                <span className="text-xs font-bold tracking-widest text-cyan-400/70 flex items-center gap-2 uppercase truncate">
-                    <Code2 size={14} className="shrink-0" />
-                    <span className="truncate">{state.title || "CODE VIEWER"}</span>
+                <span className="win-title">
+                    <Code2 size={14} />
+                    <span className="win-title-text">{state.title || "Code"}</span>
                 </span>
-                <button
-                    onClick={onClose}
-                    className="text-gray-400 hover:text-red-400 hover:bg-red-500/20 p-1 rounded transition-colors shrink-0"
-                >
-                    <X size={14} />
+                <button onClick={onClose} className="icon-btn" aria-label="Close">
+                    <X size={16} />
                 </button>
             </div>
 
             {files.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center gap-2 py-12 text-gray-500">
-                    <FileCode size={28} className="opacity-40" />
-                    <span className="text-xs">No code shown yet</span>
+                <div className="empty">
+                    <FileCode size={28} />
+                    <p>No code to show yet.</p>
                 </div>
             ) : (
                 <>
-                    {/* Note */}
                     {state.note && (
-                        <div className="px-3 py-2 text-xs text-gray-300/80 border-b border-white/10 bg-white/5 shrink-0">
+                        <div className="code-note" dir="auto">
                             {state.note}
                         </div>
                     )}
 
-                    {/* File Tabs */}
                     {files.length > 1 && (
-                        <div className="flex items-center gap-1 px-2 pt-2 overflow-x-auto shrink-0 scrollbar-thin">
+                        <div className="code-tabs" role="tablist">
                             {files.map((f, i) => (
                                 <button
                                     key={`${f.filename}-${i}`}
                                     onClick={() => setActiveIndex(i)}
-                                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-t-md text-xs whitespace-nowrap border-b-2 transition-colors
-                                        ${i === activeIndex
-                                            ? "bg-white/10 border-cyan-400 text-white"
-                                            : "border-transparent text-gray-400 hover:text-gray-200 hover:bg-white/5"
-                                        }`}
+                                    role="tab"
+                                    aria-selected={i === activeIndex}
+                                    className={`code-tab${i === activeIndex ? " is-active" : ""}`}
                                 >
                                     <span
-                                        className="w-2 h-2 rounded-full shrink-0"
+                                        className="code-dot"
                                         style={{ backgroundColor: languageColor(f.language) }}
                                     />
                                     {f.filename}
@@ -165,27 +153,22 @@ const CodeViewerWindow = ({
                         </div>
                     )}
 
-                    {/* Code Toolbar */}
-                    <div className="flex items-center justify-between px-3 py-1.5 bg-white/5 border-y border-white/10 shrink-0">
-                        <div className="flex items-center gap-2 text-[11px] text-gray-400 font-mono">
+                    <div className="code-bar">
+                        <div className="code-lang">
                             <span
-                                className="w-2 h-2 rounded-full"
+                                className="code-dot"
                                 style={{ backgroundColor: languageColor(activeFile?.language) }}
                             />
-                            <span className="uppercase tracking-wide">{activeFile?.language || "plaintext"}</span>
-                            <span className="opacity-50">· {lineCount} lines</span>
+                            <span>{activeFile?.language || "plaintext"}</span>
+                            <span className="code-lines">{lineCount} lines</span>
                         </div>
-                        <button
-                            onClick={handleCopy}
-                            className="flex items-center gap-1 text-[11px] px-2 py-1 rounded text-gray-300 hover:text-white hover:bg-white/10 transition-colors"
-                        >
-                            {copied ? <Check size={12} className="text-green-400" /> : <Copy size={12} />}
+                        <button onClick={handleCopy} className="chip">
+                            {copied ? <Check size={12} /> : <Copy size={12} />}
                             {copied ? "Copied" : "Copy"}
                         </button>
                     </div>
 
-                    {/* Code Area */}
-                    <div className="flex-1 overflow-auto">
+                    <div className="code-area">
                         <SyntaxHighlighter
                             language={activeFile?.language || "plaintext"}
                             style={vscDarkPlus}

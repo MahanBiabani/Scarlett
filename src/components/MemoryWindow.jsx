@@ -5,10 +5,10 @@ import {
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
 
-const KIND_STYLES = {
-    fact: 'text-sky-300 border-sky-500/30 bg-sky-500/10',
-    preference: 'text-amber-300 border-amber-500/30 bg-amber-500/10',
-    task: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10',
+const KIND_CLASSES = {
+    fact: 'tag-fact',
+    preference: 'tag-preference',
+    task: 'tag-task',
 };
 
 const formatAge = (ts) => {
@@ -176,9 +176,7 @@ const MemoryWindow = ({
     return (
         <div
             id="memory"
-            className={`absolute flex flex-col transition-all duration-200
-                backdrop-blur-xl bg-black/50 border border-white/10 shadow-2xl overflow-hidden rounded-2xl select-none
-                ${activeDragElement === 'memory' ? 'ring-2 ring-red-500/60' : ''}`}
+            className={`win mem${activeDragElement === 'memory' ? ' is-dragging' : ''}`}
             style={{
                 left: position?.x || window.innerWidth / 2,
                 top: position?.y || window.innerHeight / 2,
@@ -192,61 +190,60 @@ const MemoryWindow = ({
             <div
                 data-drag-handle
                 onMouseDown={(e) => onMouseDown && onMouseDown(e, 'memory')}
-                className="h-9 flex items-center justify-between px-3 border-b border-white/10 cursor-grab active:cursor-grabbing shrink-0"
+                className="win-head"
             >
-                <span className="text-xs font-bold tracking-widest text-red-400/80 flex items-center gap-2">
-                    <Brain size={14} /> LONG-TERM MEMORY
+                <span className="win-title">
+                    <Brain size={14} />
+                    Long-term memory
                     {stats?.embeddings?.provider && (
-                        <span className="text-[9px] font-normal text-emerald-400/70 border border-emerald-500/30 rounded px-1">
-                            semantic
-                        </span>
+                        <span className="tag">semantic search</span>
                     )}
                 </span>
-                <div className="flex items-center gap-1">
-                    <button onClick={refresh} title="Refresh" className="p-1 text-gray-400 hover:text-red-400 rounded">
-                        <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+                <div className="win-actions">
+                    <button onClick={refresh} title="Refresh" aria-label="Refresh" className="icon-btn">
+                        <RefreshCw size={14} className={loading ? 'is-spinning' : ''} />
                     </button>
-                    <button onClick={exportMemory} title="Export JSON" className="p-1 text-gray-400 hover:text-red-400 rounded">
-                        <Download size={13} />
+                    <button onClick={exportMemory} title="Export as JSON" aria-label="Export as JSON" className="icon-btn">
+                        <Download size={14} />
                     </button>
-                    <button onClick={wipeMemory} title="Wipe all memory" className="p-1 text-gray-500 hover:text-red-500 rounded">
-                        <AlertTriangle size={13} />
+                    <button onClick={wipeMemory} title="Wipe all memory" aria-label="Wipe all memory" className="icon-btn icon-btn-danger">
+                        <AlertTriangle size={14} />
                     </button>
-                    <button onClick={onClose} className="p-1 text-gray-400 hover:text-red-400 rounded">
-                        <X size={14} />
+                    <button onClick={onClose} className="icon-btn" aria-label="Close">
+                        <X size={16} />
                     </button>
                 </div>
             </div>
 
-            <div className="px-3 pt-2 shrink-0">
-                <form onSubmit={runSearch} className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5">
-                    <Search size={13} className="text-red-400/70" />
+            <div className="mem-top">
+                <form onSubmit={runSearch} className="mem-search">
+                    <Search size={14} />
                     <input
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search what Scarlett remembers..."
-                        className="flex-1 bg-transparent text-xs text-red-100 placeholder-red-900/60 outline-none"
+                        placeholder="Search what Scarlett remembers"
+                        dir="auto"
+                        aria-label="Search memories"
                     />
                     {searchResults !== null && (
                         <button
                             type="button"
                             onClick={() => { setSearchResults(null); setQuery(''); }}
-                            className="text-[10px] text-red-500/70 hover:text-red-300"
+                            className="btn-quiet btn-sm"
                         >
-                            clear
+                            Clear
                         </button>
                     )}
                 </form>
 
-                <div className="flex gap-1 mt-2 border-b border-white/10">
+                <div className="mem-tabs" role="tablist">
                     {tabs.map(item => (
                         <button
                             key={item.id}
                             onClick={() => setTab(item.id)}
-                            className={`px-3 py-1.5 text-[10px] tracking-wider uppercase rounded-t transition-colors
-                                ${tab === item.id
-                                    ? 'text-red-300 bg-red-500/10 border-b-2 border-red-500'
-                                    : 'text-gray-500 hover:text-red-300'}`}
+                            role="tab"
+                            aria-selected={tab === item.id}
+                            className={`mem-tab${tab === item.id ? ' is-active' : ''}`}
                         >
                             {item.label}
                         </button>
@@ -255,52 +252,50 @@ const MemoryWindow = ({
             </div>
 
             {error && (
-                <div className="mx-3 mt-2 text-[10px] text-red-400 bg-red-500/10 border border-red-500/20 rounded px-2 py-1">
+                <div className="notice notice-error mem-error">
                     {error}
                 </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-3 scrollbar-hide min-h-[180px]">
+            <div className="mem-list">
                 {tab === 'memories' && (
                     <>
                         {searchResults !== null && (
-                            <div className="mb-2 text-[10px] text-red-500/70">
-                                {shownMemories.length} result{shownMemories.length === 1 ? '' : 's'} for "{query}"
+                            <div className="mem-count">
+                                {shownMemories.length} result{shownMemories.length === 1 ? '' : 's'} for “{query}”
                             </div>
                         )}
                         {shownMemories.length === 0 && !loading && (
-                            <div className="flex flex-col items-center justify-center py-10 text-center opacity-60 gap-2">
-                                <Sparkles size={20} className="text-red-500/50" />
-                                <p className="text-xs">Nothing learned yet.</p>
-                                <p className="text-[10px] text-gray-500">Talk to Scarlett - facts and habits appear here automatically.</p>
+                            <div className="empty">
+                                <Sparkles size={20} />
+                                <p>Nothing learned yet. Talk to Scarlett and facts will show up here.</p>
                             </div>
                         )}
                         {shownMemories.map(memory => (
-                            <div key={memory.id} className="group mb-2 p-2.5 bg-white/5 rounded-lg border border-white/10 hover:border-red-500/30 transition-all">
-                                <div className="flex items-start justify-between gap-2">
-                                    <div className="flex-1">
-                                        <div className="flex items-center gap-1.5 mb-1">
-                                            <span className={`text-[9px] uppercase tracking-wider border rounded px-1 py-0.5 ${KIND_STYLES[memory.kind] || 'text-gray-300 border-gray-500/30 bg-gray-500/10'}`}>
-                                                {memory.kind}
-                                            </span>
-                                            <span className="text-[9px] text-gray-500">{formatAge(memory.last_seen || memory.updated_at)}</span>
-                                            {memory.score !== undefined && (
-                                                <span className="text-[9px] text-emerald-400/70">match {memory.score.toFixed(2)}</span>
-                                            )}
-                                        </div>
-                                        <p className="text-xs text-gray-200 leading-snug">{memory.text}</p>
-                                        {memory.context && (
-                                            <p className="text-[10px] text-gray-500 mt-1">{memory.context}</p>
+                            <div key={memory.id} className="mem-item">
+                                <div className="mem-item-main">
+                                    <div className="mem-item-meta">
+                                        <span className={`tag ${KIND_CLASSES[memory.kind] || ''}`}>
+                                            {memory.kind}
+                                        </span>
+                                        <span>{formatAge(memory.last_seen || memory.updated_at)}</span>
+                                        {memory.score !== undefined && (
+                                            <span>match {memory.score.toFixed(2)}</span>
                                         )}
                                     </div>
-                                    <button
-                                        onClick={() => deleteMemory(memory.id)}
-                                        title="Delete memory"
-                                        className="opacity-0 group-hover:opacity-100 p-1 text-gray-600 hover:text-red-400 transition-opacity"
-                                    >
-                                        <Trash2 size={12} />
-                                    </button>
+                                    <p className="mem-item-text" dir="auto">{memory.text}</p>
+                                    {memory.context && (
+                                        <p className="mem-item-context" dir="auto">{memory.context}</p>
+                                    )}
                                 </div>
+                                <button
+                                    onClick={() => deleteMemory(memory.id)}
+                                    title="Delete memory"
+                                    aria-label="Delete memory"
+                                    className="icon-btn mem-delete"
+                                >
+                                    <Trash2 size={14} />
+                                </button>
                             </div>
                         ))}
                     </>
@@ -309,28 +304,27 @@ const MemoryWindow = ({
                 {tab === 'habits' && (
                     <>
                         {habits.length === 0 && !loading && (
-                            <div className="flex flex-col items-center justify-center py-10 text-center opacity-60 gap-2">
-                                <Clock size={20} className="text-red-500/50" />
-                                <p className="text-xs">No habits learned yet.</p>
-                                <p className="text-[10px] text-gray-500">Repeated routines are detected automatically over time.</p>
+                            <div className="empty">
+                                <Clock size={20} />
+                                <p>No habits yet. Repeated routines are picked up over time.</p>
                             </div>
                         )}
                         {habits.map(habit => (
-                            <div key={habit.id} className="group mb-2 p-2.5 bg-white/5 rounded-lg border border-white/10">
-                                <div className="flex items-start justify-between gap-2">
-                                    <div>
-                                        <p className="text-xs text-gray-200">{habit.action}</p>
-                                        <p className="text-[10px] text-gray-500 mt-1">
-                                            {habit.trigger} · seen {habit.evidence}x · confidence {habit.confidence.toFixed(2)}
-                                        </p>
-                                    </div>
-                                    <button
-                                        onClick={() => deleteHabit(habit.id)}
-                                        className="opacity-0 group-hover:opacity-100 p-1 text-gray-600 hover:text-red-400"
-                                    >
-                                        <Trash2 size={12} />
-                                    </button>
+                            <div key={habit.id} className="mem-item">
+                                <div className="mem-item-main">
+                                    <p className="mem-item-text" dir="auto">{habit.action}</p>
+                                    <p className="mem-item-context">
+                                        {habit.trigger} · seen {habit.evidence}x · confidence {habit.confidence.toFixed(2)}
+                                    </p>
                                 </div>
+                                <button
+                                    onClick={() => deleteHabit(habit.id)}
+                                    title="Forget habit"
+                                    aria-label="Forget habit"
+                                    className="icon-btn mem-delete"
+                                >
+                                    <Trash2 size={14} />
+                                </button>
                             </div>
                         ))}
                     </>
@@ -339,38 +333,37 @@ const MemoryWindow = ({
                 {tab === 'sessions' && (
                     <>
                         {episodes.length === 0 && !loading && (
-                            <div className="flex flex-col items-center justify-center py-10 text-center opacity-60 gap-2">
-                                <Sparkles size={20} className="text-red-500/50" />
-                                <p className="text-xs">No session summaries yet.</p>
-                                <p className="text-[10px] text-gray-500">A summary is created every few turns of conversation.</p>
+                            <div className="empty">
+                                <Sparkles size={20} />
+                                <p>No session summaries yet. One is written every few turns.</p>
                             </div>
                         )}
                         {episodes.map(episode => (
-                            <div key={episode.id} className="group mb-2 p-2.5 bg-white/5 rounded-lg border border-white/10">
-                                <div className="flex items-start justify-between gap-2">
-                                    <div>
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <span className="text-[9px] text-gray-500">{formatAge(episode.created_at)}</span>
-                                            {episode.project && <span className="text-[9px] text-red-500/60">{episode.project}</span>}
-                                        </div>
-                                        <p className="text-xs text-gray-200 leading-snug">{episode.summary}</p>
+                            <div key={episode.id} className="mem-item">
+                                <div className="mem-item-main">
+                                    <div className="mem-item-meta">
+                                        <span>{formatAge(episode.created_at)}</span>
+                                        {episode.project && <span>{episode.project}</span>}
                                     </div>
-                                    <button
-                                        onClick={() => deleteEpisode(episode.id)}
-                                        className="opacity-0 group-hover:opacity-100 p-1 text-gray-600 hover:text-red-400"
-                                    >
-                                        <Trash2 size={12} />
-                                    </button>
+                                    <p className="mem-item-text" dir="auto">{episode.summary}</p>
                                 </div>
+                                <button
+                                    onClick={() => deleteEpisode(episode.id)}
+                                    title="Delete summary"
+                                    aria-label="Delete summary"
+                                    className="icon-btn mem-delete"
+                                >
+                                    <Trash2 size={14} />
+                                </button>
                             </div>
                         ))}
                     </>
                 )}
             </div>
 
-            <div className="px-3 py-1.5 border-t border-white/10 flex items-center justify-between text-[9px] text-gray-600 shrink-0">
+            <div className="mem-foot">
                 <span>
-                    {stats ? `${stats.memories} memories · ${stats.habits} habits · ${stats.events} signals` : 'loading...'}
+                    {stats ? `${stats.memories} memories · ${stats.habits} habits · ${stats.events} signals` : 'Loading…'}
                 </span>
                 <span>{stats?.db_bytes ? `${(stats.db_bytes / 1024).toFixed(0)} KB` : ''}</span>
             </div>

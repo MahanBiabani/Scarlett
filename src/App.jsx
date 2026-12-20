@@ -11,15 +11,11 @@ import SettingsWindow from './components/SettingsWindow';
 import ConfirmationPopup from './components/ConfirmationPopup';
 import TimerHUD from './components/TimerHUD';
 
-// Import Plugin Registry
 import { UI_PLUGINS, PLUGIN_META } from './pluginRegistry';
 
-import { Mic, MicOff, Settings, X, Minus, Power, Video, VideoOff, Hand, Printer, Clock } from 'lucide-react';
+import { Minus, Square, X } from 'lucide-react';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 
-// Was hardcoded to localhost:8000 - now overridable per-build/per-machine
-// via VITE_BACKEND_URL, falling back to the old default so nothing breaks
-// for anyone who hasn't set it up.
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
 const socket = io(BACKEND_URL);
 const { ipcRenderer } = window.require('electron');
@@ -27,12 +23,6 @@ const { ipcRenderer } = window.require('electron');
 function App() {
     const [status, setStatus] = useState('Disconnected');
     const [socketConnected, setSocketConnected] = useState(socket.connected);
-    // Secure-by-default: we used to trust a locally-editable localStorage
-    // flag to decide whether to even show the lock screen, which meant
-    // anyone with devtools access could set `face_auth_enabled` to "false"
-    // and skip the face-auth check entirely. Now the lock screen is shown
-    // by default and can only be dismissed once the backend explicitly
-    // confirms (via 'settings' or 'auth_status') that access is allowed.
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [isLockScreenVisible, setIsLockScreenVisible] = useState(true);
     const [faceAuthEnabled, setFaceAuthEnabled] = useState(() => localStorage.getItem('face_auth_enabled') === 'true');
@@ -59,19 +49,15 @@ function App() {
     const [showSettings, setShowSettings] = useState(false);
     const [pendingDeviceSettings, setPendingDeviceSettings] = useState(null);
 
-    // ====================== state جدید برای مدیریت پلاگین‌ها ======================
     const [activeWindows, setActiveWindows] = useState({});
 
-    // Which plugins the user has pinned to the toolbar.
-    // Persisted locally so the choice survives restarts; configurable from
-    // SettingsWindow's "Toolbar Shortcuts" picker.
     const [toolbarPluginIds, setToolbarPluginIds] = useState(() => {
         try {
             const saved = JSON.parse(localStorage.getItem('toolbar_plugins'));
             if (Array.isArray(saved) && saved.length > 0) {
                 return saved.filter(id => UI_PLUGINS[id]);
             }
-        } catch (e) { /* ignore malformed localStorage value */ }
+        } catch (e) { }
         return [];
     });
 
@@ -81,11 +67,8 @@ function App() {
 
     const toolbarPluginMeta = PLUGIN_META.filter(p => toolbarPluginIds.includes(p.id));
 
-    // Pending tool-execution authorization requested by the backend. Shown
-    // via <ConfirmationPopup>; the user must explicitly approve or deny it -
-    // previously this was auto-confirmed without ever asking the user.
     const [pendingToolConfirmation, setPendingToolConfirmation] = useState(null);
-    
+
     const [isModularMode, setIsModularMode] = useState(false);
     const [elementPositions, setElementPositions] = useState({
         video: { x: 40, y: 80 },
@@ -105,7 +88,6 @@ function App() {
     const [activeDragElement, setActiveDragElement] = useState(null);
     const [zIndexOrder, setZIndexOrder] = useState(['cmd', 'visualizer', 'chat', 'tools']);
 
-    // Refs
     const isHandTrackingEnabledRef = useRef(false);
     const cursorSensitivityRef = useRef(2.0);
     const isCameraFlippedRef = useRef(false);
@@ -146,7 +128,6 @@ function App() {
         isCameraFlippedRef.current = isCameraFlipped;
     }, [elementPositions, isHandTrackingEnabled, cursorSensitivity, isCameraFlipped]);
 
-    // ====================== Centering Logic (برای جلوگیری از به هم ریختن ظاهر) ======================
     useEffect(() => {
         const centerElements = () => {
             const width = window.innerWidth;
@@ -186,8 +167,6 @@ function App() {
         return () => window.removeEventListener('resize', centerElements);
     }, []);
 
-    // ====================== Window Management Functions ======================
-    
     const openWindow = (pluginName, data = {}) => {
         setActiveWindows(prev => ({
             ...prev,
@@ -210,10 +189,6 @@ function App() {
         setActiveWindows(prev => ({ ...prev, [pluginName]: { ...prev[pluginName], ...data } }));
     };
 
-    // Generic open/close toggle used by the toolbar's plugin buttons. Works
-    // for any plugin id in UI_PLUGINS - the toolbar no longer needs a
-    // dedicated onToggleX/showXWindow prop pair per plugin. Reuses
-    // openWindow/closeWindow so positioning & z-index stacking stay correct.
     const togglePlugin = (pluginName) => {
         if (activeWindows[pluginName] !== undefined) {
             closeWindow(pluginName);
@@ -237,7 +212,6 @@ function App() {
 
     const addMessage = (sender, text) => setMessages(prev => [...prev, { sender, text, time: new Date().toLocaleTimeString() }]);
 
-    // Mic Visualizer
     const startMicVisualizer = async (deviceId) => {
         stopMicVisualizer();
         try {
@@ -272,7 +246,6 @@ function App() {
         if (audioContextRef.current) audioContextRef.current.close();
     };
 
-    // Video & Hand Tracking
     const startVideo = async () => {
         try {
             const constraints = { video: { width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: 16 / 9 } };
@@ -331,8 +304,6 @@ function App() {
         }
 
         if (isHandTrackingEnabledRef.current && handLandmarkerRef.current && videoRef.current.currentTime !== lastVideoTimeRef.current) {
-            // Hand tracking logic omitted for brevity, ensure your existing logic is here
-            // It should be exactly what you had in your original file
         }
 
         const now = performance.now();
@@ -343,7 +314,6 @@ function App() {
         if (isVideoOnRef.current) requestAnimationFrame(predictWebcam);
     };
 
-    // ====================== Socket Listeners ======================
     useEffect(() => {
         const timer = setInterval(() => setCurrentTime(new Date()), 1000);
 
@@ -368,29 +338,22 @@ function App() {
             if (typeof settings.camera_flipped !== 'undefined') {
                 setIsCameraFlipped(settings.camera_flipped);
             }
-            
-            // Apply new settings from Web UI
+
             if (typeof settings.cursor_sensitivity !== 'undefined') {
                 setCursorSensitivity(settings.cursor_sensitivity);
             }
 
-            // Only the backend gets to say "no auth needed" - this is what
-            // actually dismisses the lock screen when face auth is off,
-            // instead of trusting a client-editable localStorage flag.
             if (settings.face_auth_enabled === false) {
                 setIsAuthenticated(true);
                 setIsLockScreenVisible(false);
             }
-            // Device matching moved to a separate useEffect (see pendingDeviceSettings)
-            // to avoid a stale closure over micDevices/speakerDevices/webcamDevices.
             setPendingDeviceSettings(settings);
         });
         socket.on('error', (data) => addMessage('System', `Error: ${data.msg}`));
-        
+
         socket.on('open_plugin', (data) => openWindow(data.plugin, data.payload || {}));
         socket.on('plugin_update', (data) => updateWindowData(data.plugin, data.data || {}));
 
-        // Legacy events
         socket.on('open_music_window', () => openWindow('music'));
         socket.on('open_chess_window', () => openWindow('chess'));
         socket.on('request_print_window', () => openWindow('printer'));
@@ -416,10 +379,6 @@ function App() {
                 else return [...prev, { sender: data.sender, text: data.text, time: new Date().toLocaleTimeString() }];
             });
         });
-        // Used to auto-confirm every tool call without asking - meaning the
-        // AI could execute anything (open doors, run terminal commands, ...)
-        // with no human in the loop. Now it just queues the request and
-        // <ConfirmationPopup> asks the user to explicitly approve or deny it.
         socket.on('tool_confirmation_request', (data) => setPendingToolConfirmation(data));
         socket.on('project_update', (data) => { setCurrentProject(data.project); addMessage('System', `Switched to project: ${data.project}`); });
         socket.on('memory_saved', () => finishClose());
@@ -513,9 +472,6 @@ function App() {
     const handleMinimize = () => ipcRenderer.send('window-minimize');
     const handleMaximize = () => ipcRenderer.send('window-maximize');
 
-    // Actually tears the window down. Split out from handleCloseRequest so
-    // it can run either immediately (user said "no, just exit") or after
-    // the backend confirms the memory save finished.
     const finishClose = () => {
         if (hasClosedRef.current) return;
         hasClosedRef.current = true;
@@ -528,23 +484,14 @@ function App() {
         }
     };
 
-    // Clicking the window's close button now asks whether to save this
-    // conversation to long-term memory first (MemoryPrompt existed in the
-    // codebase already but was never actually rendered/wired up).
     const handleCloseRequest = () => finishClose();
 
-    // Resolves a pending <ConfirmationPopup> authorization request - the
-    // user's explicit choice, replacing the old auto-confirm-everything logic.
     const resolveToolConfirmation = (confirmed) => {
         if (!pendingToolConfirmation) return;
         socket.emit('confirm_tool', { id: pendingToolConfirmation.id, confirmed });
         setPendingToolConfirmation(null);
     };
 
-    // Reads a .txt file selected in SettingsWindow and sends its contents to
-    // the backend as memory context. Previously this prop was referenced by
-    // SettingsWindow but never actually passed down, so the upload input did
-    // nothing when used.
     const handleFileUpload = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -566,7 +513,7 @@ function App() {
         if (tagName === 'input' || tagName === 'button' || tagName === 'textarea' || tagName === 'canvas' || e.target.closest('button')) return;
         const isDragHandle = e.target.closest('[data-drag-handle]');
         if (!isDragHandle && !isModularModeRef.current) return;
-        
+
         const elPos = elementPositions[id];
         if (!elPos) return;
         dragOffsetRef.current = { x: e.clientX - elPos.x, y: e.clientY - elPos.y };
@@ -614,9 +561,10 @@ function App() {
     };
     const audioAmp = aiAudioData.reduce((a, b) => a + b, 0) / aiAudioData.length / 255;
 
+    const micLabel = !isConnected ? 'Off' : isMuted ? 'Muted' : 'Listening';
+
     return (
-        <div className="h-screen w-screen bg-black text-red-100 font-mono overflow-hidden flex flex-col relative selection:bg-red-900 selection:text-white">
-            
+        <div className="app">
             {isLockScreenVisible && (
                 <AuthLock socket={socket} onAuthenticated={() => setIsAuthenticated(true)} onAnimationComplete={() => setIsLockScreenVisible(false)} />
             )}
@@ -630,53 +578,74 @@ function App() {
             )}
 
             {isVideoOn && isHandTrackingEnabled && (
-                <div className={`fixed w-6 h-6 border-2 rounded-full pointer-events-none z-[100] transition-transform duration-75 ${isPinching ? 'bg-red-400 border-red-400 scale-75' : 'border-red-400'}`} style={{ left: cursorPos.x, top: cursorPos.y, transform: 'translate(-50%, -50%)' }}>
-                    <div className="absolute top-1/2 left-1/2 w-1 h-1 bg-white rounded-full -translate-x-1/2 -translate-y-1/2" />
-                </div>
+                <div className={`hand-cursor${isPinching ? ' is-pinching' : ''}`} style={{ left: cursorPos.x, top: cursorPos.y }} />
             )}
 
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-gray-900 via-black to-black z-0 pointer-events-none" style={{ opacity: 0.6 }}></div>
-            <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 z-0 pointer-events-none mix-blend-overlay"></div>
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-red-900/10 rounded-full blur-[120px] pointer-events-none" />
-
-            {/* Top Bar */}
-            <div className="z-50 flex items-center justify-between p-2 border-b border-red-500/20 bg-black/40 backdrop-blur-md select-none sticky top-0" style={{ WebkitAppRegion: 'drag' }}>
-                <div className="flex items-center gap-4 pl-2">
-                    <h1 className="text-xl font-bold tracking-[0.2em] text-red-400">Scarlett</h1>
-                    <div className="text-[10px] text-red-700 border border-red-900 px-1 rounded">V2.0.0</div>
-                    {isVideoOn && (<div className="text-[10px] text-green-500 border border-green-900 px-1 rounded ml-2">FPS: {fps}</div>)}
+            <header className="titlebar" style={{ WebkitAppRegion: 'drag' }}>
+                <div className="titlebar-brand">
+                    <h1 className="titlebar-name">Scarlett</h1>
+                    <span className="titlebar-version">v2.0.0</span>
                 </div>
-                <div className="flex-1 flex justify-center mx-4"><TopAudioBar audioData={micAudioData} /></div>
-                <div className="flex items-center gap-2 pr-2" style={{ WebkitAppRegion: 'no-drag' }}>
-                    <div className="flex items-center gap-1.5 text-[11px] text-red-300/70 font-mono px-2">
-                        <Clock size={12} /><span>{currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                    </div>
-                    <button onClick={handleMinimize} className="p-1 hover:bg-red-900/50 rounded text-red-500"><Minus size={18} /></button>
-                    <button onClick={handleMaximize} className="p-1 hover:bg-red-900/50 rounded text-red-500"><div className="w-[14px] h-[14px] border-2 border-current rounded-[2px]" /></button>
-                    <button onClick={handleCloseRequest} className="p-1 hover:bg-red-900/50 rounded text-red-500"><X size={18} /></button>
+                <div className="titlebar-tools" style={{ WebkitAppRegion: 'no-drag' }}>
+                    <TopAudioBar audioData={micAudioData} />
+                    <time className="clock">{currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
+                    <button className="winbtn" onClick={handleMinimize} aria-label="Minimize"><Minus size={16} /></button>
+                    <button className="winbtn" onClick={handleMaximize} aria-label="Maximize"><Square size={12} /></button>
+                    <button className="winbtn winbtn-close" onClick={handleCloseRequest} aria-label="Close"><X size={16} /></button>
                 </div>
-            </div>
+            </header>
 
-            {/* System timer HUD: always mounted, appears on its own when a
-                timer is running. Never a draggable plugin window. */}
             <TimerHUD socket={socket} />
 
-            {/* Main Content */}
-            <div className="flex-1 relative z-10 flex flex-col items-center justify-center">
-                <Visualizer audioData={aiAudioData} isListening={isConnected && !isMuted} intensity={audioAmp} width={elementSizes.visualizer.w} height={elementSizes.visualizer.h} />
-                
-                <div className="absolute top-[96px] left-1/2 -translate-x-1/2 text-red-500 text-xs font-mono tracking-widest pointer-events-none z-50 bg-black/50 px-2 py-1 rounded backdrop-blur-sm border border-red-500/20">
-                    PROJECT: {currentProject?.toUpperCase()}
-                </div>
+            <div className="body">
+                <ToolsModule
+                    isConnected={isConnected} isMuted={isMuted} isVideoOn={isVideoOn}
+                    isHandTrackingEnabled={isHandTrackingEnabled} showSettings={showSettings}
+                    onTogglePower={togglePower} onToggleMute={toggleMute} onToggleVideo={toggleVideo}
+                    onToggleSettings={() => setShowSettings(!showSettings)} onToggleHand={() => setIsHandTrackingEnabled(!isHandTrackingEnabled)}
+                    toolbarPlugins={toolbarPluginMeta}
+                    allPlugins={PLUGIN_META}
+                    toolbarPluginIds={toolbarPluginIds}
+                    setToolbarPluginIds={setToolbarPluginIds}
+                    openPluginIds={Object.keys(activeWindows)}
+                    onTogglePlugin={togglePlugin}
+                />
 
-                <div id="video" className={`fixed bottom-4 right-4 transition-all duration-200 ${isVideoOn ? 'opacity-100' : 'opacity-0 pointer-events-none'} backdrop-blur-md bg-black/40 border border-white/10 shadow-xl rounded-xl`} style={{ zIndex: 20, transform: 'translate(-180%, -45%)' }}>
-                    <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-5 pointer-events-none mix-blend-overlay"></div>
-                    <div className="relative border border-red-500/30 rounded-lg overflow-hidden w-80 aspect-video bg-black/80">
-                        <video ref={videoRef} autoPlay muted className="absolute inset-0 w-full h-full object-cover opacity-0" />
-                        <div className="absolute top-2 left-2 text-[10px] text-red-400 bg-black/60 px-2 py-0.5 rounded z-10">CAM_01</div>
-                        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full opacity-80" style={{ transform: isCameraFlipped ? 'scaleX(-1)' : 'none' }} />
-                    </div>
-                </div>
+                <main className="workspace">
+                    <section className="stage">
+                        <div className="stage-top">
+                            <div className="logo-slot">
+                                <Visualizer audioData={aiAudioData} isListening={isConnected && !isMuted} intensity={audioAmp} width={elementSizes.visualizer.w} height={elementSizes.visualizer.h} />
+                            </div>
+
+                            <dl className="readout">
+                                <dt>Project</dt>
+                                <dd>{currentProject}</dd>
+                                <dt>Backend</dt>
+                                <dd><span className={`status-dot${socketConnected ? ' is-on' : ''}`} />{status}</dd>
+                                <dt>Microphone</dt>
+                                <dd>{micLabel}</dd>
+                                <dt>Camera</dt>
+                                <dd>{isVideoOn ? `${fps} fps` : 'Off'}</dd>
+                            </dl>
+
+                            <div id="video" className={`camera${isVideoOn ? ' is-on' : ''}`}>
+                                <div className="camera-frame">
+                                    <video ref={videoRef} autoPlay muted className="camera-source" />
+                                    <canvas ref={canvasRef} className="camera-canvas" style={{ transform: isCameraFlipped ? 'scaleX(-1)' : 'none' }} />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="cmd" className="terminal-dock">
+                            <CmdWindow socket={socket} onClose={() => {}} />
+                        </div>
+                    </section>
+
+                    <ChatModule
+                        messages={messages} inputValue={inputValue} setInputValue={setInputValue} handleSend={handleSend}
+                    />
+                </main>
 
                 {showSettings && (
                     <SettingsWindow
@@ -692,36 +661,11 @@ function App() {
                     />
                 )}
 
-                <ChatModule
-                    messages={messages} inputValue={inputValue} setInputValue={setInputValue} handleSend={handleSend}
-                    isModularMode={isModularMode} activeDragElement={activeDragElement}
-                    position={elementPositions.chat} width={elementSizes.chat.w} height={elementSizes.chat.h + 500}
-                    onMouseDown={(e) => handleMouseDown(e, 'chat')}
-                />
-
-                <div className="z-20 flex justify-center pb-10 pointer-events-none">
-                    <ToolsModule
-                        isConnected={isConnected} isMuted={isMuted} isVideoOn={isVideoOn}
-                        isHandTrackingEnabled={isHandTrackingEnabled} showSettings={showSettings}
-                        onTogglePower={togglePower} onToggleMute={toggleMute} onToggleVideo={toggleVideo}
-                        onToggleSettings={() => setShowSettings(!showSettings)} onToggleHand={() => setIsHandTrackingEnabled(!isHandTrackingEnabled)}
-                        toolbarPlugins={toolbarPluginMeta}
-                        allPlugins={PLUGIN_META}
-                        toolbarPluginIds={toolbarPluginIds}
-                        setToolbarPluginIds={setToolbarPluginIds}
-                        openPluginIds={Object.keys(activeWindows)}
-                        onTogglePlugin={togglePlugin}
-                        activeDragElement={activeDragElement} position={elementPositions.tools}
-                        onMouseDown={(e) => handleMouseDown(e, 'tools')}
-                    />
-                </div>
-
-                {/* Dynamic Plugin Windows Rendering */}
                 {Object.keys(activeWindows).map(pluginName => {
                     const PluginComponent = UI_PLUGINS[pluginName];
                     if (!PluginComponent) return null;
                     return (
-                        <PluginComponent 
+                        <PluginComponent
                             key={pluginName}
                             socket={socket}
                             position={elementPositions[pluginName]}
@@ -734,14 +678,6 @@ function App() {
                         />
                     );
                 })}
-
-                {/* CMD Window (Fixed) */}
-                <div id="cmd" className="absolute flex flex-col backdrop-blur-xl bg-black/40 border border-gray-500/20 shadow-2xl overflow-hidden rounded-xl" style={{ left: '280px', top: '50%', transform: 'translate(-28%, -50%)', width: `${elementSizes.cmd?.w - 200}px`, height: `${elementSizes.cmd?.h + 528}px`, pointerEvents: 'auto', zIndex: getZIndex('cmd') }}>
-                    <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10 pointer-events-none mix-blend-overlay z-10"></div>
-                    <div className="relative z-20 flex-1 min-h-0 overflow-hidden">
-                        <CmdWindow socket={socket} onClose={() => {}} />
-                    </div>
-                </div>
             </div>
         </div>
     );

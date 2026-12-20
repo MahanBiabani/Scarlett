@@ -13,13 +13,9 @@ const TopAudioBar = ({ audioData }) => {
             const height = canvas.height;
             ctx.clearRect(0, 0, width, height);
 
-            const barWidth = 4;
-            const gap = 2;
+            const barWidth = 2;
+            const gap = 3;
             const totalBars = Math.floor(width / (barWidth + gap));
-
-            // Simple visualization logic
-            // Assuming audioData is an array of 0-255 values
-            // We mirror it from center
 
             const center = width / 2;
 
@@ -28,12 +24,10 @@ const TopAudioBar = ({ audioData }) => {
                 const percent = value / 255;
                 const barHeight = Math.max(2, percent * height);
 
-                ctx.fillStyle = `rgba(255, 0, 0, ${0.2 + percent * 0.8})`; // Cyan with opacity
+                ctx.fillStyle = `rgba(240, 88, 79, ${0.25 + percent * 0.75})`;
 
-                // Right side
                 ctx.fillRect(center + i * (barWidth + gap), (height - barHeight) / 2, barWidth, barHeight);
 
-                // Left side
                 ctx.fillRect(center - (i + 1) * (barWidth + gap), (height - barHeight) / 2, barWidth, barHeight);
             }
         };
@@ -44,9 +38,10 @@ const TopAudioBar = ({ audioData }) => {
     return (
         <canvas
             ref={canvasRef}
-            width={300}
-            height={40}
-            className="opacity-80"
+            width={240}
+            height={24}
+            className="meter"
+            title="Microphone level"
         />
     );
 };

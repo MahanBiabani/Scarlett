@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Unlock, User } from 'lucide-react';
+import { User } from 'lucide-react';
 
 const AuthLock = ({ socket, onAuthenticated, onAnimationComplete }) => {
     const [frameSrc, setFrameSrc] = useState(null);
-    const [message, setMessage] = useState("Initializing Security...");
+    const [message, setMessage] = useState("Starting face check…");
     const [isUnlocking, setIsUnlocking] = useState(false);
 
     useEffect(() => {
@@ -12,14 +12,12 @@ const AuthLock = ({ socket, onAuthenticated, onAnimationComplete }) => {
         const handleAuthStatus = (data) => {
             console.log("Auth Status:", data);
             if (data.authenticated && !isUnlocking) {
-                // Start Unlock Sequence
                 setIsUnlocking(true);
-                setMessage("Identity Verified. Access Granted.");
+                setMessage("Welcome back.");
 
-                // Wait for animation then notify parent
                 setTimeout(() => {
                     onAuthenticated(true);
-                }, 2000); // 2 seconds animation
+                }, 2000);
             } else if (!data.authenticated && !isUnlocking) {
                 setMessage("Look at the camera to unlock.");
             }
@@ -38,67 +36,19 @@ const AuthLock = ({ socket, onAuthenticated, onAnimationComplete }) => {
         };
     }, [socket, onAuthenticated, onAnimationComplete, isUnlocking]);
 
-    const themeColor = isUnlocking ? 'text-green-500' : 'text-red-500';
-    const borderColor = isUnlocking ? 'border-green-500' : 'border-red-500';
-    const shadowColor = isUnlocking ? 'shadow-[0_0_50px_rgba(34,197,94,0.4)]' : 'shadow-[0_0_50px_rgba(34,211,238,0.2)]';
-    const bgGradient = isUnlocking
-        ? 'from-green-900/40 via-black to-black'
-        : 'from-red-900/20 via-black to-black';
-
     return (
-
-        <div className={`fixed inset-0 z-[9999] bg-black flex flex-col items-center justify-center font-mono select-none transition-all duration-[2000ms] ${isUnlocking ? 'opacity-0 scale-110 pointer-events-none' : 'opacity-100'}`}
-            style={{ transitionDelay: '2000ms' }}> {/* Delay fade out to show success state */}
-
-            {/* Background Grid */}
-            <div className={`absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] ${bgGradient} pointer-events-none transition-colors duration-[1500ms]`}></div>
-
-            <div className={`relative flex flex-col items-center gap-6 p-10 border ${borderColor}/30 rounded-lg bg-black/80 backdrop-blur-xl ${shadowColor} transition-all duration-[1500ms]`}>
-                <div className={`text-3xl font-bold tracking-[0.3em] uppercase drop-shadow-[0_0_10px_currentColor] flex items-center gap-4 ${themeColor} transition-colors duration-1000`}>
-                    {isUnlocking ? <Unlock size={32} /> : <Lock size={32} />}
-                    {isUnlocking ? "SYSTEM UNLOCKED" : "SYSTEM LOCKED"}
-                </div>
-
-                {/* Camera Feed Frame */}
-                <div className={`relative w-64 h-64 border-2 ${borderColor}/50 rounded-lg overflow-hidden bg-gray-900 shadow-inner flex items-center justify-center transition-colors duration-500`}>
+        <div className={`lock${isUnlocking ? ' is-unlocking' : ''}`}>
+            <div className="lock-panel">
+                <div className="lock-feed">
                     {frameSrc ? (
-                        <img
-                            src={frameSrc}
-                            alt="Auth Camera"
-                            className={`w-full h-full object-cover transform scale-x-[-1] transition-opacity duration-500 ${isUnlocking ? 'opacity-50 grayscale' : 'opacity-100'}`}
-                        />
+                        <img src={frameSrc} alt="Camera preview" />
                     ) : (
-                        <div className={`animate-pulse ${isUnlocking ? 'text-green-800' : 'text-red-800'}`}>
-                            <User size={64} />
-                        </div>
-                    )}
-
-                    {/* Scanning Line Animation - remove on unlock */}
-                    {!isUnlocking && (
-                        <div className="absolute top-0 left-0 w-full h-1 bg-red-400/80 shadow-[0_0_15px_red] animate-[scan_2s_ease-in-out_infinite]"></div>
-                    )}
-
-                    {/* Success Overlay */}
-                    {isUnlocking && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-green-500/20 animate-pulse">
-                            <Unlock size={64} className="text-green-400 drop-shadow-[0_0_20px_rgba(74,222,128,0.8)]" />
-                        </div>
+                        <User size={56} />
                     )}
                 </div>
-
-                <div className={`text-sm tracking-widest ${isUnlocking ? 'text-green-300' : 'text-red-300'} animate-pulse transition-colors duration-500`}>
-                    {message}
-                </div>
+                <h2 className="lock-title">{isUnlocking ? 'Unlocked' : 'Locked'}</h2>
+                <p className="lock-message">{message}</p>
             </div>
-
-            {/* Keyframe for scan animation */}
-            <style>{`
-                @keyframes scan {
-                    0%, 100% { top: 0%; opacity: 0; }
-                    50% { opacity: 1; }
-                    100% { top: 100%; opacity: 0; }
-                }
-             `}</style>
         </div>
     );
 };

@@ -16,7 +16,6 @@ const PrinterWindow = ({
     const [printers, setPrinters] = useState([]);
     const [slicingProgress, setSlicingProgress] = useState({ percent: 0, message: '', active: false });
 
-    // Initial discovery on mount
     useEffect(() => {
         if (socket) {
             handleDiscover();
@@ -66,26 +65,22 @@ const PrinterWindow = ({
         if (!socket) return;
         setIsDiscovering(true);
         socket.emit('discover_printers');
-        // Fallback timeout
         setTimeout(() => setIsDiscovering(false), 5000);
     };
 
-    const getStatusColor = (state) => {
-        if (!state) return 'text-gray-400';
+    const getStatusClass = (state) => {
+        if (!state) return 'is-idle';
         const s = state.toLowerCase();
-        if (s.includes('print')) return 'text-purple-400';
-        if (s.includes('paus')) return 'text-yellow-400';
-        if (s.includes('error') || s.includes('fail')) return 'text-red-400';
-        return 'text-green-400'; // Default to idle/ready
+        if (s.includes('print')) return 'is-printing';
+        if (s.includes('paus')) return 'is-paused';
+        if (s.includes('error') || s.includes('fail')) return 'is-error';
+        return 'is-ready';
     };
 
     return (
         <div
             id="printer"
-            className={`absolute flex flex-col transition-all duration-200 
-                backdrop-blur-xl bg-black/80 border border-purple-500/30 shadow-2xl overflow-hidden rounded-2xl select-none
-                ${activeDragElement === "printer" ? "ring-2 ring-green-500 bg-green-500/10" : ""}
-            `}
+            className={`win${activeDragElement === "printer" ? " is-dragging" : ""}`}
             style={{
                 left: position?.x || window.innerWidth / 2,
                 top: position?.y || window.innerHeight / 2,
@@ -95,207 +90,179 @@ const PrinterWindow = ({
                 zIndex: zIndex
             }}
         >
-            {/* Header Bar - Drag Handle */}
             <div
                 data-drag-handle
                 onMouseDown={(e) => onMouseDown && onMouseDown(e, 'printer')}
-                className="h-8 flex items-center justify-between px-3 border-b border-white/10 bg-white/5 cursor-grab active:cursor-grabbing shrink-0"
+                className="win-head"
             >
-                <span className="text-xs font-bold tracking-widest text-purple-100 uppercase flex items-center gap-2">
-                    <Printer size={14} className="text-purple-400" /> 3D Printers
+                <span className="win-title">
+                    <Printer size={14} />
+                    3D printers
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="win-actions">
                     <button
                         onClick={handleDiscover}
                         disabled={isDiscovering}
-                        className={`p-1 hover:bg-white/10 rounded-full transition-colors ${isDiscovering ? 'animate-spin text-purple-400' : 'text-gray-400 hover:text-purple-400'}`}
+                        className={`icon-btn${isDiscovering ? ' is-spinning' : ''}`}
+                        title="Scan again"
+                        aria-label="Scan again"
                     >
                         <RefreshCw size={14} />
                     </button>
-                    <button
-                        onClick={onClose}
-                        className="p-1 hover:bg-white/10 rounded-full text-gray-400 hover:text-white transition-colors"
-                    >
-                        <X size={14} />
+                    <button onClick={onClose} className="icon-btn" aria-label="Close">
+                        <X size={16} />
                     </button>
                 </div>
             </div>
 
-            {/* Content */}
-            <div className="p-4 max-h-[400px] overflow-y-auto custom-scrollbar">
-                {/* Manual Add Section */}
-                <div className="mb-4 p-3 bg-white/5 border border-white/10 rounded-lg">
-                    <div className="text-[10px] uppercase text-white/40 font-bold mb-2 tracking-wider">Manual Add</div>
-                    <div className="flex flex-col gap-2">
+            <div className="win-body win-scroll">
+                <div className="printer-add">
+                    <div className="set-label">Add a printer by address</div>
+                    <input
+                        id="printer-name-input"
+                        type="text"
+                        placeholder="Name, for example Creality K1"
+                        className="field"
+                    />
+                    <div className="printer-add-row">
                         <input
-                            id="printer-name-input"
+                            id="printer-ip-input"
                             type="text"
-                            placeholder="Printer Name (e.g. Creality K1)"
-                            className="w-full bg-black/50 border border-white/10 rounded px-2 py-1 text-xs text-purple-100 focus:border-purple-500/50 outline-none placeholder:text-white/20"
-                        />
-                        <div className="flex gap-2">
-                            <input
-                                id="printer-ip-input"
-                                type="text"
-                                placeholder="IP Address (e.g. 192.168.1.50)"
-                                className="flex-1 bg-black/50 border border-white/10 rounded px-2 py-1 text-xs text-purple-100 focus:border-purple-500/50 outline-none placeholder:text-white/20"
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                        const ip = e.target.value.trim();
-                                        const nameInput = document.getElementById('printer-name-input');
-                                        const name = nameInput?.value.trim() || ip;
-                                        if (ip && socket) {
-                                            socket.emit('add_printer', { host: ip, name: name, type: 'moonraker' });
-                                            e.target.value = '';
-                                            if (nameInput) nameInput.value = '';
-                                            setIsDiscovering(true);
-                                        }
-                                    }
-                                }}
-                            />
-                            <button
-                                className="bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 text-xs px-3 rounded transition-colors"
-                                onClick={() => {
-                                    const ipInput = document.getElementById('printer-ip-input');
+                            placeholder="IP address, for example 192.168.1.50"
+                            className="field"
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    const ip = e.target.value.trim();
                                     const nameInput = document.getElementById('printer-name-input');
-                                    const ip = ipInput?.value.trim();
                                     const name = nameInput?.value.trim() || ip;
                                     if (ip && socket) {
                                         socket.emit('add_printer', { host: ip, name: name, type: 'moonraker' });
-                                        if (ipInput) ipInput.value = '';
+                                        e.target.value = '';
                                         if (nameInput) nameInput.value = '';
                                         setIsDiscovering(true);
                                     }
-                                }}
-                            >
-                                Add
-                            </button>
-                        </div>
+                                }
+                            }}
+                        />
+                        <button
+                            className="btn"
+                            onClick={() => {
+                                const ipInput = document.getElementById('printer-ip-input');
+                                const nameInput = document.getElementById('printer-name-input');
+                                const ip = ipInput?.value.trim();
+                                const name = nameInput?.value.trim() || ip;
+                                if (ip && socket) {
+                                    socket.emit('add_printer', { host: ip, name: name, type: 'moonraker' });
+                                    if (ipInput) ipInput.value = '';
+                                    if (nameInput) nameInput.value = '';
+                                    setIsDiscovering(true);
+                                }
+                            }}
+                        >
+                            Add
+                        </button>
                     </div>
                 </div>
 
                 {printers.length === 0 ? (
-                    <div className="text-center py-8 text-white/30 text-xs">
+                    <div className="empty">
                         {isDiscovering ? (
-                            <div className="flex flex-col items-center gap-2">
-                                <RefreshCw className="animate-spin" size={20} />
-                                <span>Scanning Network...</span>
-                            </div>
+                            <>
+                                <div className="spinner" />
+                                <p>Scanning the network…</p>
+                            </>
                         ) : (
-                            "No printers found. Try adding IP manually."
+                            <p>No printers found. Try adding one by its IP address.</p>
                         )}
                     </div>
                 ) : (
-                    <div className="space-y-3">
-                        {/* Global Pipeline Visualizer (when slicing is active) */}
+                    <div className="printer-list">
                         {slicingProgress.active && (
-                            <div className="mb-4 p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg">
-                                <div className="text-[10px] uppercase text-blue-300 font-bold mb-2 tracking-wider flex justify-between">
-                                    <span>Preparation Pipeline</span>
+                            <div className="printer-prep">
+                                <div className="printer-prep-head">
+                                    <span>Preparing the print</span>
                                     <span>{slicingProgress.percent}%</span>
                                 </div>
-                                {/* Pipeline Stages */}
-                                <div className="flex items-center gap-2 mb-2 text-[10px] text-white/40">
-                                    <div className={`flex items-center gap-1 ${slicingProgress.percent < 100 ? 'text-purple-400 font-bold' : ''}`}>
-                                        <div className={`w-2 h-2 rounded-full ${slicingProgress.percent < 100 ? 'bg-purple-500 animate-pulse' : 'bg-white/20'}`}></div>
-                                        Slicing
-                                    </div>
-                                    <div className="h-[1px] w-4 bg-white/10"></div>
-                                    <div className="flex items-center gap-1">
-                                        <div className="w-2 h-2 rounded-full bg-white/20"></div>
-                                        Printing
-                                    </div>
+                                <div className="progress">
+                                    <div className="progress-fill" style={{ width: `${slicingProgress.percent}%` }} />
                                 </div>
-                                <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
-                                    <div
-                                        className="h-full bg-blue-500 transition-all duration-300"
-                                        style={{ width: `${slicingProgress.percent}%` }}
-                                    />
-                                </div>
-                                <div className="text-[10px] text-blue-200/60 mt-1 truncate">
-                                    {slicingProgress.message}
-                                </div>
+                                <div className="printer-prep-message">{slicingProgress.message}</div>
                             </div>
                         )}
 
                         {printers.map((printer, idx) => (
-                            <div key={idx} className="bg-white/5 border border-white/10 rounded-lg p-3 hover:border-purple-500/30 transition-all">
-                                <div className="flex justify-between items-start mb-2">
-                                    <div>
-                                        <div className="font-bold text-sm text-purple-50">{printer.name}</div>
-                                        <div className="text-[10px] text-white/40 uppercase tracking-wider">{printer.host}:{printer.port} • {printer.printer_type}</div>
+                            <div key={idx} className="device">
+                                <div className="device-top">
+                                    <div className="device-id">
+                                        <span className="device-name">{printer.name}</span>
+                                        <span className="device-meta">{printer.host}:{printer.port} · {printer.printer_type}</span>
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        {/* Open Interface Button */}
+                                    <div className="printer-badges">
                                         <button
                                             onClick={() => shell.openExternal(`http://${printer.host}`)}
-                                            className="flex items-center gap-1 text-[10px] text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 px-2 py-0.5 rounded transition-colors"
+                                            className="chip"
                                             title="Open printer web interface"
                                         >
-                                            <ExternalLink size={10} />
-                                            <span>Open</span>
+                                            <ExternalLink size={11} />
+                                            Open
                                         </button>
                                         {printer.status && (
-                                            <div className={`text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/5 ${getStatusColor(printer.status.state)}`}>
-                                                {printer.status.state?.toUpperCase() || "IDLE"}
-                                            </div>
+                                            <span className={`state ${getStatusClass(printer.status.state)}`}>
+                                                {printer.status.state || "idle"}
+                                            </span>
                                         )}
                                     </div>
                                 </div>
 
-                                {/* Camera Feed */}
                                 {printer.camera_url && (
-                                    <div className="mb-3 rounded overflow-hidden border border-white/10 bg-black relative aspect-video">
+                                    <div className="printer-camera">
                                         <img
                                             src={printer.camera_url}
-                                            alt="Printer Camera"
-                                            className="w-full h-full object-cover"
+                                            alt="Printer camera"
                                             onError={(e) => {
                                                 e.target.style.display = 'none';
                                                 e.target.nextSibling.style.display = 'flex';
                                             }}
                                         />
-                                        <div className="hidden absolute inset-0 flex items-center justify-center text-white/20 text-xs">
-                                            Camera Stream Unavailable
+                                        <div className="printer-camera-off">
+                                            Camera stream unavailable
                                         </div>
                                     </div>
                                 )}
 
                                 {printer.status && (
-                                    <div className="space-y-2 mt-3 pt-3 border-t border-white/5">
-                                        {/* Progress Bar */}
+                                    <div className="printer-status">
                                         {printer.status.progress_percent > 0 && (
-                                            <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+                                            <div className="progress">
                                                 <div
-                                                    className="h-full bg-purple-500 transition-all duration-500"
+                                                    className="progress-fill"
                                                     style={{ width: `${printer.status.progress_percent}%` }}
                                                 />
                                             </div>
                                         )}
 
-                                        {/* Stats Grid */}
-                                        <div className="grid grid-cols-2 gap-2 text-[10px] text-white/60">
+                                        <div className="printer-stats">
                                             {printer.status.filename && (
-                                                <div className="col-span-2 flex items-center gap-1.5 truncate">
-                                                    <FileText size={10} className="text-purple-400" />
-                                                    <span className="truncate">{printer.status.filename}</span>
+                                                <div className="printer-stat printer-stat-wide">
+                                                    <FileText size={12} />
+                                                    <span>{printer.status.filename}</span>
                                                 </div>
                                             )}
                                             {printer.status.temperatures?.hotend && (
-                                                <div className="flex items-center gap-1.5">
-                                                    <Thermometer size={10} className="text-red-400" />
-                                                    <span>E: {Math.round(printer.status.temperatures.hotend.current)}°C</span>
+                                                <div className="printer-stat">
+                                                    <Thermometer size={12} />
+                                                    <span>Nozzle {Math.round(printer.status.temperatures.hotend.current)}°C</span>
                                                 </div>
                                             )}
                                             {printer.status.temperatures?.bed && (
-                                                <div className="flex items-center gap-1.5">
-                                                    <Thermometer size={10} className="text-blue-400" />
-                                                    <span>B: {Math.round(printer.status.temperatures.bed.current)}°C</span>
+                                                <div className="printer-stat">
+                                                    <Thermometer size={12} />
+                                                    <span>Bed {Math.round(printer.status.temperatures.bed.current)}°C</span>
                                                 </div>
                                             )}
                                             {printer.status.time_remaining && (
-                                                <div className="flex items-center gap-1.5">
-                                                    <Clock size={10} className="text-yellow-400" />
+                                                <div className="printer-stat">
+                                                    <Clock size={12} />
                                                     <span>{printer.status.time_remaining} left</span>
                                                 </div>
                                             )}

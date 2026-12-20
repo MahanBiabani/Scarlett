@@ -32,7 +32,7 @@ const TimerChip = ({ timer, now, onCancel }) => {
     const progress = Math.min(1, Math.max(0, 1 - remaining / duration));
     const urgent = remaining <= 10;
     const warning = remaining <= Math.max(30, duration * 0.2);
-    const accent = urgent ? 'bg-red-400' : warning ? 'bg-orange-400' : 'bg-amber-300';
+    const tone = urgent ? ' is-urgent' : warning ? ' is-warning' : '';
 
     return (
         <motion.div
@@ -41,40 +41,25 @@ const TimerChip = ({ timer, now, onCancel }) => {
             animate={{ opacity: 1, width: 'auto', scale: 1 }}
             exit={{ opacity: 0, width: 0, scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-            className={`group/chip relative flex items-center gap-2 rounded-full pl-2.5 pr-1 py-1 overflow-hidden
-                ${urgent ? 'bg-red-500/10' : 'hover:bg-white/[0.06]'} transition-colors`}
+            className={`timer-chip${tone}`}
         >
-            <span className="relative flex h-1.5 w-1.5 shrink-0">
-                {urgent && <span className="absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-70 animate-ping" />}
-                <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${accent}`} />
-            </span>
-
-            <div className="min-w-0">
-                <div className="flex items-baseline gap-2">
-                    <span className="max-w-[92px] truncate text-[10px] uppercase tracking-wider text-white/55">
-                        {timer.label}
-                    </span>
-                    <span
-                        className={`font-mono tabular-nums text-[13px] leading-none ${urgent ? 'text-red-300' : 'text-white/90'}`}
-                    >
-                        {formatClock(remaining)}
-                    </span>
+            <div className="timer-chip-body">
+                <div className="timer-chip-row">
+                    <span className="timer-chip-label">{timer.label}</span>
+                    <span className="timer-chip-time">{formatClock(remaining)}</span>
                 </div>
-                <div className="mt-1 h-[2px] w-full min-w-[54px] overflow-hidden rounded-full bg-white/10">
-                    <div
-                        className={`h-full rounded-full transition-all duration-200 ${accent}`}
-                        style={{ width: `${(1 - progress) * 100}%` }}
-                    />
+                <div className="timer-bar">
+                    <div className="timer-bar-fill" style={{ width: `${(1 - progress) * 100}%` }} />
                 </div>
             </div>
 
             <button
                 onClick={() => onCancel(timer.id)}
                 title="Cancel timer"
-                className="ml-0.5 p-0.5 rounded-full text-white/20 opacity-0 group-hover/chip:opacity-100
-                    hover:text-red-400 hover:bg-red-500/15 transition-all"
+                aria-label={`Cancel ${timer.label}`}
+                className="timer-chip-cancel"
             >
-                <X size={11} />
+                <X size={12} />
             </button>
         </motion.div>
     );
@@ -213,10 +198,7 @@ const TimerHUD = ({ socket }) => {
     const hasTimers = timers.length > 0;
 
     return (
-        <div
-            ref={containerRef}
-            className="fixed top-[46px] left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none"
-        >
+        <div ref={containerRef} className="timer-hud">
             <AnimatePresence initial={false}>
                 {(hasTimers || composerOpen) && (
                     <motion.div
@@ -225,15 +207,13 @@ const TimerHUD = ({ socket }) => {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -8, scale: 0.97 }}
                         transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                        className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-white/10
-                            bg-black/60 backdrop-blur-2xl px-1.5 py-1 max-w-[92vw]
-                            shadow-[0_10px_40px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.05)]"
+                        className="timer-pill"
                     >
-                        <div className="pl-1.5 pr-1 text-amber-300/60" title={active ? 'Timers' : 'Assistant stopped'}>
-                            {active ? <TimerIcon size={13} /> : <WifiOff size={12} className="text-white/25" />}
+                        <div className="timer-pill-icon" title={active ? 'Timers' : 'Assistant stopped'}>
+                            {active ? <TimerIcon size={14} /> : <WifiOff size={13} />}
                         </div>
 
-                        <div className="flex items-center gap-0.5 max-w-[62vw] overflow-x-auto scrollbar-hide">
+                        <div className="timer-chips">
                             <AnimatePresence initial={false} mode="popLayout">
                                 {timers.map((timer) => (
                                     <TimerChip key={timer.id} timer={timer} now={now} onCancel={cancelTimer} />
@@ -241,37 +221,31 @@ const TimerHUD = ({ socket }) => {
                             </AnimatePresence>
                         </div>
 
-                        {hasTimers && <div className="mx-1 h-4 w-px bg-white/10" />}
+                        {hasTimers && <div className="timer-divider" />}
 
-                        <motion.button
-                            whileHover={{ rotate: 90 }}
-                            whileTap={{ scale: 0.9 }}
+                        <button
                             onClick={() => setComposerOpen((open) => !open)}
                             title="New timer"
-                            className={`p-1.5 rounded-full transition-colors
-                                ${composerOpen
-                                    ? 'text-black bg-amber-300 shadow-[0_0_16px_rgba(245,158,11,0.35)]'
-                                    : 'text-amber-300/70 hover:text-amber-200 hover:bg-amber-500/10'}`}
+                            aria-label="New timer"
+                            aria-expanded={composerOpen}
+                            className={`timer-add${composerOpen ? ' is-open' : ''}`}
                         >
-                            <Plus size={13} />
-                        </motion.button>
+                            <Plus size={14} />
+                        </button>
                     </motion.div>
                 )}
             </AnimatePresence>
 
-            {/* Tiny, always-there launcher when nothing is running */}
             {!hasTimers && !composerOpen && (
                 <motion.button
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     onClick={() => setComposerOpen(true)}
                     title="New timer"
-                    className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-white/[0.06]
-                        bg-black/25 backdrop-blur-md px-2 py-0.5 text-[9px] tracking-widest uppercase text-white/20
-                        hover:text-amber-300/80 hover:border-amber-400/20 hover:bg-black/45 transition-all duration-300"
+                    className="timer-launch"
                 >
-                    <TimerIcon size={9} />
-                    timer
+                    <TimerIcon size={12} />
+                    Timer
                 </motion.button>
             )}
 
@@ -283,87 +257,74 @@ const TimerHUD = ({ socket }) => {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -6, scale: 0.98 }}
                         transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                        className="pointer-events-auto w-[340px] rounded-2xl border border-white/10 bg-black/70
-                            backdrop-blur-2xl p-3 shadow-[0_18px_50px_rgba(0,0,0,0.6)]"
+                        className="timer-composer"
                     >
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="timer-presets">
                             {PRESETS.map((preset) => (
-                                <motion.button
+                                <button
                                     key={preset.label}
-                                    whileHover={{ y: -1 }}
-                                    whileTap={{ scale: 0.94 }}
                                     onClick={() => createTimer(preset.seconds)}
-                                    className="px-2.5 py-1 rounded-lg text-[10px] font-mono text-amber-200/80
-                                        border border-amber-500/20 bg-amber-500/[0.06]
-                                        hover:bg-amber-500/15 hover:border-amber-400/40 transition-colors"
+                                    className="chip"
                                 >
                                     {preset.label}
-                                </motion.button>
+                                </button>
                             ))}
                         </div>
 
-                        <div className="mt-2.5 flex items-center gap-2">
+                        <div className="timer-fields">
                             <input
                                 value={label}
                                 onChange={(e) => setLabel(e.target.value)}
                                 onKeyDown={onKeyDown}
-                                placeholder="What's it for?"
-                                className="flex-1 min-w-0 bg-white/[0.04] border border-white/10 rounded-lg px-2.5 py-1.5
-                                    text-xs text-white/90 placeholder-white/25 outline-none
-                                    focus:border-amber-400/40 focus:bg-white/[0.06] transition-colors"
+                                placeholder="What is it for?"
+                                dir="auto"
+                                aria-label="Timer label"
+                                className="field timer-label-input"
                             />
-                            <div className="flex items-center gap-1 shrink-0">
+                            <div className="timer-time-inputs">
                                 <input
                                     value={minutes}
                                     onChange={(e) => setMinutes(e.target.value.replace(/\D/g, '').slice(0, 3))}
                                     onKeyDown={onKeyDown}
                                     placeholder="00"
                                     inputMode="numeric"
-                                    className="w-9 bg-white/[0.04] border border-white/10 rounded-lg px-1.5 py-1.5 text-center
-                                        font-mono text-xs text-white/90 placeholder-white/25 outline-none focus:border-amber-400/40"
+                                    aria-label="Minutes"
+                                    className="field timer-time-input"
                                 />
-                                <span className="text-white/25 text-xs">:</span>
+                                <span>:</span>
                                 <input
                                     value={seconds}
                                     onChange={(e) => setSeconds(e.target.value.replace(/\D/g, '').slice(0, 2))}
                                     onKeyDown={onKeyDown}
                                     placeholder="00"
                                     inputMode="numeric"
-                                    className="w-9 bg-white/[0.04] border border-white/10 rounded-lg px-1.5 py-1.5 text-center
-                                        font-mono text-xs text-white/90 placeholder-white/25 outline-none focus:border-amber-400/40"
+                                    aria-label="Seconds"
+                                    className="field timer-time-input"
                                 />
                             </div>
                         </div>
 
-                        <div className="mt-2.5 flex items-center gap-2">
-                            <motion.button
-                                whileHover={{ scale: 1.01 }}
-                                whileTap={{ scale: 0.97 }}
+                        <div className="timer-actions">
+                            <button
                                 onClick={() => createTimer()}
                                 disabled={totalSeconds <= 0}
-                                className={`flex-1 flex items-center justify-center gap-2 py-1.5 rounded-lg text-[10px] font-bold tracking-wider
-                                    border transition-all duration-200
-                                    ${totalSeconds > 0
-                                        ? 'text-black bg-gradient-to-r from-amber-300 to-orange-400 border-amber-200/40 shadow-[0_0_18px_rgba(245,158,11,0.25)]'
-                                        : 'text-white/25 bg-white/[0.03] border-white/10 cursor-not-allowed'}`}
+                                className="btn btn-primary timer-start"
                             >
-                                <Play size={11} fill="currentColor" />
-                                START
-                            </motion.button>
+                                <Play size={12} fill="currentColor" />
+                                Start
+                            </button>
                             {pulse && (
                                 <motion.span
                                     initial={{ opacity: 0, scale: 0.6 }}
                                     animate={{ opacity: 1, scale: 1 }}
-                                    className="text-emerald-400"
+                                    className="timer-ok"
                                 >
-                                    <Check size={15} />
+                                    <Check size={16} />
                                 </motion.span>
                             )}
                         </div>
 
-                        <p className="mt-1.5 text-[9px] text-white/25 text-center">
-                            Timers keep running if you close this panel.
-                        </p>
+                        <p className="timer-hint">Timers keep running if you close this panel.</p>
                     </motion.div>
                 )}
             </AnimatePresence>
@@ -376,21 +337,17 @@ const TimerHUD = ({ socket }) => {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -4, scale: 0.97 }}
                         transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                        className="pointer-events-auto flex items-center gap-2 rounded-full border border-amber-400/40
-                            bg-gradient-to-r from-amber-500/25 to-red-500/15 backdrop-blur-2xl
-                            px-3 py-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+                        className="toast"
                     >
                         <motion.span
                             animate={{ rotate: [0, -14, 14, -8, 8, 0] }}
                             transition={{ duration: 0.7 }}
-                            className="text-amber-300"
+                            className="toast-icon"
                         >
-                            <Bell size={13} />
+                            <Bell size={14} />
                         </motion.span>
-                        <span className="text-[10px] uppercase tracking-widest text-amber-300/70">
-                            {finished[0].reminder ? 'Reminder' : 'Timer'}
-                        </span>
-                        <span className="max-w-[150px] truncate text-xs text-white/90">{finished[0].label}</span>
+                        <span className="toast-kind">{finished[0].reminder ? 'Reminder' : 'Timer done'}</span>
+                        <span className="toast-text" dir="auto">{finished[0].label}</span>
                     </motion.div>
                 )}
             </AnimatePresence>
@@ -401,8 +358,7 @@ const TimerHUD = ({ socket }) => {
                         initial={{ opacity: 0, y: -4 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}
-                        className="pointer-events-auto rounded-full border border-red-500/30 bg-red-500/15
-                            backdrop-blur-md px-3 py-1 text-[10px] text-red-200"
+                        className="toast toast-error"
                     >
                         {error}
                     </motion.div>
