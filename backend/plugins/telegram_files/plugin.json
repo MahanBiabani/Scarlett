@@ -1,0 +1,14 @@
+{
+    "id": "telegram_files",
+    "name": "Telegram files",
+    "version": "1.0.0",
+    "description": "Sends a file from the laptop to the owner on Telegram (any format, up to 50 MB).",
+    "author": "Scarlett",
+    "frontend": [],
+    "python_dependencies": [],
+    "npm_dependencies": {},
+    "permissions": [
+        "filesystem_read",
+        "network"
+    ]
+}

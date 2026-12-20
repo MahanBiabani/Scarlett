@@ -2,11 +2,14 @@ from aiogram import Router, F
 from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, Message
 
+from .approvals import LOCKED, OK, WRONG
 from .media import FileTooLarge, save_incoming
 from .sender import CONFIRM_PREFIX
 
 
-def create_router(event_dispatcher, config):
+def create_router(event_dispatcher, config, gate=None):
+    """gate: ApprovalGate.  When it is enabled (a password is configured),
+    tool approvals are answered by typing the password instead of a button."""
     router = Router()
 
     # Only private chats with an allow-listed user are ever served.
@@ -47,6 +50,8 @@ def create_router(event_dispatcher, config):
         if not is_allowed(message.from_user):
             reject(message.from_user, "/stop")
             return
+        if gate is not None:
+            gate.clear(message.chat.id)
         await event_dispatcher.dispatch("telegram.stop", {"chat_id": message.chat.id})
 
     def base_event(message: Message) -> dict:
@@ -58,10 +63,69 @@ def create_router(event_dispatcher, config):
             "chat_id": message.chat.id,
         }
 
+    async def finish_prompt(message: Message, entry, note: str):
+        """Strip the Deny button from the approval prompt and append the outcome."""
+        if entry is None or entry.message_id is None:
+            return
+        try:
+            await message.bot.edit_message_text(
+                text=f"{entry.text}\n\n{note}",
+                chat_id=message.chat.id,
+                message_id=entry.message_id,
+                reply_markup=None,
+            )
+        except Exception:
+            pass
+
+    async def resolve(request_id: str, confirmed: bool, user_id: int) -> bool:
+        event = {"request_id": request_id, "confirmed": confirmed, "user_id": user_id, "resolved": False}
+        await event_dispatcher.dispatch("telegram.confirmation", event)
+        return bool(event["resolved"])
+
+    async def password_attempt(message: Message):
+        """The owner's next message answers a pending approval.  It is deleted
+        and checked here - it never becomes a "telegram.message", so it is
+        never sent to Gemini, logged, or seen by the memory plugin."""
+        try:
+            await message.delete()
+        except Exception as exc:
+            print(f"[Telegram] Could not delete the password message: {exc}")
+
+        verdict = gate.verify(message.chat.id, message.text or "")
+        uid = message.from_user.id
+
+        if verdict.status == OK:
+            resolved = await resolve(verdict.target.request_id, True, uid)
+            await finish_prompt(
+                message, verdict.target,
+                "✅ Approved" if resolved else "⌛ Too late - this request is no longer pending",
+            )
+            if not resolved:
+                await message.answer("⌛ Too late - that request is no longer pending.")
+        elif verdict.status == WRONG:
+            await message.answer(
+                f"❌ Wrong password ({verdict.attempts_left} attempt(s) left). "
+                "Type it again or press Deny."
+            )
+        elif verdict.status == LOCKED:
+            for entry in verdict.dropped:
+                await resolve(entry.request_id, False, uid)
+                await finish_prompt(message, entry, "⛔ Denied (too many wrong passwords)")
+            minutes = int(gate.locked_for(message.chat.id) // 60) + 1
+            print(f"[Telegram] Approvals locked after too many wrong passwords (user_id={uid}).")
+            await message.answer(
+                f"🔒 Too many wrong passwords. The request was denied and approvals are "
+                f"locked for about {minutes} min."
+            )
+
     @router.message(F.text)
     async def text_handler(message: Message):
         if not is_allowed(message.from_user):
             reject(message.from_user, "message")
+            return
+
+        if gate is not None and gate.enabled and gate.pending(message.chat.id) is not None:
+            await password_attempt(message)
             return
 
         event = base_event(message)
@@ -106,6 +170,13 @@ def create_router(event_dispatcher, config):
         except ValueError:
             await callback.answer()
             return
+
+        if choice == "y" and gate is not None and gate.enabled:
+            # With a password configured an Approve button must never work.
+            await callback.answer("A password is required to approve.", show_alert=True)
+            return
+        if gate is not None:
+            gate.drop(request_id)
 
         event = {
             "request_id": request_id,

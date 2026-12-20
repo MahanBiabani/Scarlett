@@ -83,6 +83,9 @@ class TurnOrigin:
     # make the router fall back to a text reply.
     send_voice: Optional[Callable[[bytes, str], Awaitable[None]]] = None
     reply_voice: bool = False
+    # Deliver a file from the laptop to the human: (path, caption, send_as).
+    # Raise to report a failure to the tool that asked.
+    send_file: Optional[Callable[[str, str, str], Awaitable[None]]] = None
 
 
 # The origin on whose behalf the current code is running (None = the laptop).

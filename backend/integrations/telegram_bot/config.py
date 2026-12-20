@@ -20,6 +20,13 @@ def _parse_ids(raw: str) -> FrozenSet[int]:
     return frozenset(ids)
 
 
+def _float_env(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name) or default)
+    except ValueError:
+        return default
+
+
 def _flag(name: str, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -45,6 +52,16 @@ class TelegramConfig:
     max_file_mb: float = 20.0
     # Also attach the text of a voice reply as its caption.
     voice_caption: bool = False
+    # If set, tool approvals on Telegram need this password (typed in the
+    # chat) instead of an Approve button.  Empty = buttons.
+    approval_password: str = ""
+    approval_max_attempts: int = 3
+    approval_lockout_seconds: float = 300.0
+    approval_ttl: float = 300.0          # same default as TOOL_CONFIRM_TIMEOUT
+    # Files Scarlett sends TO Telegram.  The Bot API accepts at most 50 MB.
+    send_max_mb: float = 50.0
+    # Let send_file_to_telegram send .env, SSH keys, token files, ...
+    send_allow_sensitive: bool = False
 
     @classmethod
     def from_env(cls):
@@ -64,4 +81,10 @@ class TelegramConfig:
             or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "telegram_inbox"),
             max_file_mb=min(20.0, float(os.getenv("TELEGRAM_MAX_FILE_MB", "20") or 20)),
             voice_caption=_flag("TELEGRAM_VOICE_CAPTION", False),
+            approval_password=(os.getenv("TELEGRAM_APPROVAL_PASSWORD") or "").strip(),
+            approval_max_attempts=max(1, int(_float_env("TELEGRAM_APPROVAL_MAX_ATTEMPTS", 3))),
+            approval_lockout_seconds=_float_env("TELEGRAM_APPROVAL_LOCKOUT_SECONDS", 300.0),
+            approval_ttl=_float_env("TOOL_CONFIRM_TIMEOUT", 300.0),
+            send_max_mb=min(50.0, _float_env("TELEGRAM_SEND_MAX_MB", 50.0)),
+            send_allow_sensitive=_flag("TELEGRAM_SEND_ALLOW_SENSITIVE", False),
         )

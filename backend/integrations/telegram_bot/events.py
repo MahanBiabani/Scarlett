@@ -13,6 +13,20 @@ from core.reply_router import TurnOrigin
 
 INLINE_IMAGE_MAX = 4 * 1024 * 1024
 
+# Filled in by register_telegram_events().  Tools that run for a turn that did
+# NOT come from Telegram (the owner talking at the laptop) use these to send a
+# file to the owner's Telegram chat.
+owner_send_file = None          # async (path, caption, send_as) -> None
+_bot_getter = None
+
+
+def send_policy():
+    """(max_mb, allow_sensitive) for files sent to Telegram."""
+    bot = _bot_getter() if _bot_getter is not None else None
+    if bot is None:
+        return 50.0, False
+    return bot.config.send_max_mb, bot.config.send_allow_sensitive
+
 
 def register_telegram_events(
     event_dispatcher,
@@ -30,9 +44,27 @@ def register_telegram_events(
                           voice session (and with it the laptop microphone)
     """
 
+    global owner_send_file, _bot_getter
+    _bot_getter = get_telegram_bot
+
     def _sender():
         bot = get_telegram_bot()
         return bot.sender if bot is not None else None
+
+    async def _owner_send_file(path: str, caption: str = "", send_as: str = "document"):
+        bot = get_telegram_bot()
+        if bot is None:
+            raise RuntimeError("the Telegram bot is not running")
+        ids = sorted(bot.config.allowed_user_ids)
+        if len(ids) != 1:
+            raise RuntimeError(
+                "TELEGRAM_ALLOWED_USER_IDS must contain exactly one id to send a file "
+                "from a voice request; ask for it from Telegram instead"
+            )
+        # In a private chat the chat id is the user id.
+        return await bot.sender.send_file(ids[0], path, caption, send_as, max_mb=bot.config.send_max_mb)
+
+    owner_send_file = _owner_send_file
 
     def _make_origin(sender, chat_id: int, voice: bool = False) -> TurnOrigin:
         """One origin per incoming message.  voice=True: the sender sent a voice
@@ -52,6 +84,10 @@ def register_telegram_events(
             caption = transcript if bot.config.voice_caption else ""
             await sender.send_voice(chat_id, vf.data, vf.filename, vf.duration, vf.as_voice, caption)
 
+        async def send_file(path: str, caption: str = "", send_as: str = "document"):
+            bot = get_telegram_bot()
+            return await sender.send_file(chat_id, path, caption, send_as, max_mb=bot.config.send_max_mb)
+
         return TurnOrigin(
             channel="telegram",
             send_text=send_text,
@@ -59,6 +95,7 @@ def register_telegram_events(
             ask_confirmation=ask_confirmation,
             send_voice=send_voice if voice else None,
             reply_voice=voice,
+            send_file=send_file,
         )
 
     def _describe_attachment(media: dict, caption: str) -> str:

@@ -3,6 +3,7 @@ import asyncio
 
 from aiogram import Bot, Dispatcher
 
+from .approvals import ApprovalGate
 from .config import TelegramConfig
 from .handlers import create_router
 from .sender import TelegramSender
@@ -13,11 +14,17 @@ class TelegramBot:
         self.config = TelegramConfig.from_env()
 
         self.bot = Bot(token=self.config.token)
-        self.sender = TelegramSender(self.bot)
+        self.gate = ApprovalGate(
+            self.config.approval_password,
+            max_attempts=self.config.approval_max_attempts,
+            lockout_seconds=self.config.approval_lockout_seconds,
+            ttl=self.config.approval_ttl,
+        )
+        self.sender = TelegramSender(self.bot, self.gate)
         self.dispatcher = Dispatcher()
 
         self.dispatcher.include_router(
-            create_router(event_dispatcher, self.config)
+            create_router(event_dispatcher, self.config, self.gate)
         )
 
         self._polling_task = None
@@ -32,6 +39,14 @@ class TelegramBot:
                 "message will be ignored. Message the bot once, read your user_id "
                 "from the 'Blocked ...' log line and put it in .env."
             )
+
+        if self.gate.enabled:
+            print("[Telegram] Tool approvals need the password from TELEGRAM_APPROVAL_PASSWORD.")
+            if len(self.config.approval_password) < 8:
+                print("[Telegram] WARNING: the approval password is shorter than 8 characters.")
+        else:
+            print("[Telegram] Tool approvals use Approve/Deny buttons "
+                  "(set TELEGRAM_APPROVAL_PASSWORD to require a password).")
 
         self._polling_task = asyncio.create_task(
             self.dispatcher.start_polling(

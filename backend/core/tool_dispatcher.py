@@ -130,8 +130,16 @@ class ToolDispatcher:
 
         return types.FunctionResponse(id=fc.id, name=fc.name, response={"result": result})
 
+    async def confirm(self, tool_name, args) -> bool:
+        """Ask the human to approve `tool_name` (on Telegram if the request came
+        from there, otherwise in the UI).  For tools that must validate their
+        input first and only then ask, instead of using requires_confirmation."""
+        return await self._request_confirmation(tool_name, args)
+
     async def _request_confirmation(self, tool_name, args) -> bool:
         origin = CURRENT_ORIGIN.get()
+        print(f"[TOOL] Confirmation for '{tool_name}' goes to: "
+              f"{origin.channel if origin is not None else 'the laptop UI'}")
 
         # --- Request came from a remote channel (Telegram): ask THERE. ---
         if origin is not None:
