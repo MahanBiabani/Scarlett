@@ -246,10 +246,6 @@ Contributions are welcome!
    ```
 5. **Open a Pull Request** with a clear description.
 
-## Credits
-
-This project began as a fork/extension of an earlier MIT-licensed assistant project by Nazir Louis. The original repository isn't linked here (link not currently available) — see [`LICENSE`](LICENSE) for the preserved original copyright notice.
-
 ## License
 
 MIT — see [`LICENSE`](LICENSE). Note the license file carries two copyright lines: the original author's (required to be preserved under the MIT terms of the base project) and this fork's.
