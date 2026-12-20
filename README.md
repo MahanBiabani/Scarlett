@@ -223,6 +223,9 @@ Scarlett is currently **built and tested on Linux only** and its highly recommen
 
 ## Note
 
+1. DO NOT remove or change the pre-installed plugins' logic that may cause conflict in the other files
+2. You can add plugins yourself
+
 This project is not complete yet and is actively being worked on. Only tested on Linux so far — if you get another OS working, a PR or a heads-up is welcome.
 
 Found a bug or need help? `mahanbiabani12@gmail.com`
