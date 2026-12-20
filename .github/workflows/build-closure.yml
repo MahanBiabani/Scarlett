@@ -1,0 +1,37 @@
+name: Nix Closure
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [nix-packaging]
+    paths:
+      - flake.nix
+      - nix/**
+      - .github/workflows/nix-closure.yml
+
+jobs:
+  build-closure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@main
+
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+
+      - name: Build package
+        run: nix build .#scarlett --print-out-paths > out-path.txt
+
+      - name: Export closure
+        run: |
+          OUT_PATH="$(cat out-path.txt)"
+          nix-store --export "$(nix-store -qR "$OUT_PATH")" | zstd -T0 -19 > scarlett-closure.nar.zst
+          echo "closure_path=$OUT_PATH" > closure-info.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scarlett-nix-closure
+          path: |
+            scarlett-closure.nar.zst
+            closure-info.txt
+          retention-days: 7
