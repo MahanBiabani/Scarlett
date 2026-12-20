@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-$RepoUrl = if ($env:SCARLETT_REPO) { $env:SCARLETT_REPO } else { 'https://github.com/MahanBiabani/Test_Scarlett.git' }
+$RepoUrl = if ($env:SCARLETT_REPO) { $env:SCARLETT_REPO } else { 'https://github.com/MahanBiabani/Scarlett.git' }
 $RepoBranch = $env:SCARLETT_BRANCH
 $InstallDir = if ($env:SCARLETT_DIR) { $env:SCARLETT_DIR } else { Join-Path $env:USERPROFILE 'Projects\Scarlett' }
 $VenvName = 'Scarlett_env'
@@ -14,7 +14,7 @@ if ($args -contains '--help' -or $args -contains '-h') {
     Write-Host @'
 Scarlett installer for Windows
 
-Remote:  irm https://raw.githubusercontent.com/MahanBiabani/Test_Scarlett/main/install.ps1 | iex
+Remote:  irm https://raw.githubusercontent.com/MahanBiabani/Scarlett/main/install.ps1 | iex
 Local:   powershell -ExecutionPolicy Bypass -File install.ps1 [options]
 
 Options:
