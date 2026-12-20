@@ -35,6 +35,12 @@ class TelegramConfig:
     allowed_user_ids: FrozenSet[int] = field(default_factory=frozenset)
     # Start the voice session headlessly if a message arrives while it's off.
     auto_start: bool = True
+    # Where files / voice notes sent from Telegram are saved on the laptop.
+    inbox_dir: str = ""
+    # Telegram's Bot API cannot download files bigger than 20 MB.
+    max_file_mb: float = 20.0
+    # Also attach the text of a voice reply as its caption.
+    voice_caption: bool = False
 
     @classmethod
     def from_env(cls):
@@ -49,4 +55,8 @@ class TelegramConfig:
             token=token,
             allowed_user_ids=_parse_ids(os.getenv("TELEGRAM_ALLOWED_USER_IDS", "")),
             auto_start=_flag("TELEGRAM_AUTO_START", True),
+            inbox_dir=os.getenv("TELEGRAM_INBOX_DIR")
+            or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "telegram_inbox"),
+            max_file_mb=min(20.0, float(os.getenv("TELEGRAM_MAX_FILE_MB", "20") or 20)),
+            voice_caption=_flag("TELEGRAM_VOICE_CAPTION", False),
         )

@@ -15,6 +15,7 @@ from typing import Optional
 
 from google.genai import types
 
+from core.reply_router import CURRENT_ORIGIN
 from plugins.loader import load_plugins
 
 # Seconds to wait for a human to approve a tool before it is denied.
@@ -46,6 +47,13 @@ class ToolDispatcher:
         # Tell the reply router a tool is running, so a slow tool (or a
         # pending approval) is not mistaken for a stuck turn.
         router = self._router()
+        # Remember on whose behalf this tool runs.  asyncio copies the context
+        # into every task the handler creates, so a background task that talks
+        # to the model minutes later (timer, run_cmd, web agent, CAD) still
+        # carries the origin, and its message is answered on that channel.
+        # For a tool started by voice at the laptop this is None.
+        origin = router.active_origin() if router is not None else None
+        token = CURRENT_ORIGIN.set(origin)
         if router is not None:
             router.tool_started()
         try:
@@ -53,6 +61,7 @@ class ToolDispatcher:
         finally:
             if router is not None:
                 router.tool_finished()
+            CURRENT_ORIGIN.reset(token)
 
     async def _dispatch(self, fc) -> Optional["types.FunctionResponse"]:
         spec = self.registry.get(fc.name)
@@ -122,8 +131,7 @@ class ToolDispatcher:
         return types.FunctionResponse(id=fc.id, name=fc.name, response={"result": result})
 
     async def _request_confirmation(self, tool_name, args) -> bool:
-        router = self._router()
-        origin = router.active_origin() if router is not None else None
+        origin = CURRENT_ORIGIN.get()
 
         # --- Request came from a remote channel (Telegram): ask THERE. ---
         if origin is not None:

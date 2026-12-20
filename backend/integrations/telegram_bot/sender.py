@@ -6,7 +6,7 @@ import json
 from aiogram import Bot
 from aiogram.enums import ChatAction
 from aiogram.exceptions import TelegramAPIError, TelegramRetryAfter
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup
 
 # Telegram rejects messages over 4096 characters; stay a little under.
 CHUNK = 4000
@@ -50,11 +50,23 @@ class TelegramSender:
                     print(f"[Telegram] send_message failed: {exc}")
                     break
 
-    async def typing(self, chat_id: int):
+    async def typing(self, chat_id: int, voice: bool = False):
         try:
-            await self.bot.send_chat_action(chat_id, ChatAction.TYPING)
+            await self.bot.send_chat_action(
+                chat_id, ChatAction.RECORD_VOICE if voice else ChatAction.TYPING
+            )
         except TelegramAPIError:
             pass
+
+    async def send_voice(self, chat_id: int, data: bytes, filename: str, duration: int,
+                         as_voice: bool = True, caption: str = ""):
+        """Send an audio reply.  Raises on failure so the caller can fall back to text."""
+        file = BufferedInputFile(data, filename=filename)
+        caption = caption if caption and len(caption) <= 1024 else None
+        if as_voice:
+            await self.bot.send_voice(chat_id, voice=file, duration=duration, caption=caption)
+        else:
+            await self.bot.send_document(chat_id, document=file, caption=caption)
 
     async def send_confirmation(self, chat_id: int, request_id: str, tool: str, args: dict):
         try:

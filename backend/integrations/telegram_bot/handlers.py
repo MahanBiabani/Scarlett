@@ -2,6 +2,7 @@ from aiogram import Router, F
 from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, Message
 
+from .media import FileTooLarge, save_incoming
 from .sender import CONFIRM_PREFIX
 
 
@@ -40,21 +41,42 @@ def create_router(event_dispatcher, config):
             return
         await event_dispatcher.dispatch("telegram.status", {"chat_id": message.chat.id})
 
+    def base_event(message: Message) -> dict:
+        return {
+            "message_id": message.message_id,
+            "user_id": message.from_user.id,
+            "username": message.from_user.username,
+            "first_name": message.from_user.first_name,
+            "chat_id": message.chat.id,
+        }
+
     @router.message(F.text)
     async def text_handler(message: Message):
         if not is_allowed(message.from_user):
             reject(message.from_user, "message")
             return
 
-        event = {
-            "message_id": message.message_id,
-            "user_id": message.from_user.id,
-            "username": message.from_user.username,
-            "first_name": message.from_user.first_name,
-            "chat_id": message.chat.id,
-            "text": message.text,
-        }
+        event = base_event(message)
+        event.update(kind="text", text=message.text)
+        await event_dispatcher.dispatch("telegram.message", event)
 
+    @router.message(F.voice | F.photo | F.document)
+    async def media_handler(message: Message):
+        if not is_allowed(message.from_user):
+            reject(message.from_user, "media message")
+            return
+
+        try:
+            media = await save_incoming(message.bot, message, config)
+        except FileTooLarge as exc:
+            await message.answer(f"⚠️ That file is too large for the Telegram Bot API ({exc}).")
+            return
+        except Exception as exc:
+            await message.answer(f"⚠️ Could not download that file: {exc}")
+            return
+
+        event = base_event(message)
+        event.update(kind=media["kind"], text=media["caption"], media=media)
         await event_dispatcher.dispatch("telegram.message", event)
 
     @router.message()
@@ -62,7 +84,7 @@ def create_router(event_dispatcher, config):
         if not is_allowed(message.from_user):
             reject(message.from_user, "non-text message")
             return
-        await message.answer("I can only handle text messages for now.")
+        await message.answer("I can handle text, voice messages, photos and files for now.")
 
     @router.callback_query(F.data.startswith(f"{CONFIRM_PREFIX}:"))
     async def confirmation_handler(callback: CallbackQuery):
