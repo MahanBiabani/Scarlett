@@ -168,7 +168,10 @@ class AudioIOMixin:
         consecutive_errors = 0
 
         while True:
-            if self.paused:
+            # Also idle while a Telegram turn is being answered: nobody is
+            # talking, and room noise would otherwise interrupt the reply.
+            router = getattr(self, "router", None)
+            if self.paused or (router is not None and router.mic_blocked):
                 await asyncio.sleep(0.1)
                 continue
 

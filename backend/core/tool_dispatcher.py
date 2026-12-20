@@ -8,12 +8,22 @@ flow, which used to be duplicated by hand inside every branch.
 """
 
 import asyncio
+import json
+import os
 import uuid
 from typing import Optional
 
 from google.genai import types
 
 from plugins.loader import load_plugins
+
+# Seconds to wait for a human to approve a tool before it is denied.
+# (There used to be no timeout: a prompt nobody answered froze the whole
+# receive loop forever.)
+try:
+    CONFIRM_TIMEOUT = float(os.getenv("TOOL_CONFIRM_TIMEOUT", "300"))
+except ValueError:
+    CONFIRM_TIMEOUT = 300.0
 
 
 class ToolDispatcher:
@@ -29,7 +39,22 @@ class ToolDispatcher:
     def function_declarations(self):
         return self.registry.function_declarations()
 
+    def _router(self):
+        return getattr(self.ctx, "router", None)
+
     async def dispatch(self, fc) -> Optional["types.FunctionResponse"]:
+        # Tell the reply router a tool is running, so a slow tool (or a
+        # pending approval) is not mistaken for a stuck turn.
+        router = self._router()
+        if router is not None:
+            router.tool_started()
+        try:
+            return await self._dispatch(fc)
+        finally:
+            if router is not None:
+                router.tool_finished()
+
+    async def _dispatch(self, fc) -> Optional["types.FunctionResponse"]:
         spec = self.registry.get(fc.name)
 
         if spec is None:
@@ -61,7 +86,8 @@ class ToolDispatcher:
             if not confirmed:
                 print(f"[TOOL] '{fc.name}' denied by user.")
                 return types.FunctionResponse(
-                    id=fc.id, name=fc.name, response={"result": "User denied the request to use this tool."}
+                    id=fc.id, name=fc.name,
+                    response={"result": "User denied the request to use this tool (or did not answer in time). Do not retry it."},
                 )
 
         try:
@@ -86,27 +112,72 @@ class ToolDispatcher:
         if result is None:
             # Handler either needs no reply (e.g. generate_cad) or is sending
             # its own FunctionResponse asynchronously later (e.g. run_cmd).
+            # Either way the model will speak again later: if this call came
+            # from Telegram, that later reply must go back to Telegram too.
+            router = self._router()
+            if router is not None:
+                router.note_async_tool()
             return None
 
         return types.FunctionResponse(id=fc.id, name=fc.name, response={"result": result})
 
     async def _request_confirmation(self, tool_name, args) -> bool:
+        router = self._router()
+        origin = router.active_origin() if router is not None else None
+
+        # --- Request came from a remote channel (Telegram): ask THERE. ---
+        if origin is not None:
+            if origin.ask_confirmation is None:
+                print(f"[TOOL] '{tool_name}' needs approval but channel '{origin.channel}' cannot ask. Denying.")
+                return False
+            return await self._confirm(
+                tool_name, args,
+                ask=lambda rid: origin.ask_confirmation(rid, tool_name, dict(args or {})),
+                on_timeout=lambda: origin.send_text(
+                    f"⏱ No answer for '{tool_name}' - it was denied."
+                ),
+            )
+
+        # --- Request came from the laptop: ask the frontend. ---
         if not self.ctx.sio:
             # No frontend connected to ask - behave like the original code
             # did when no confirmation UI was wired up (proceed without asking).
             return True
 
+        return await self._confirm(
+            tool_name, args,
+            ask=lambda rid: self._ask_frontend(rid, tool_name, args),
+        )
+
+    async def _ask_frontend(self, request_id, tool_name, args):
+        self.ctx.emit("tool_confirmation_request", {"id": request_id, "tool": tool_name, "args": args})
+
+    async def _confirm(self, tool_name, args, ask, on_timeout=None) -> bool:
         request_id = str(uuid.uuid4())
-        future = asyncio.Future()
+        future = asyncio.get_running_loop().create_future()
         self.ctx._pending_confirmations[request_id] = future
 
         print(f"[TOOL] Requesting confirmation for '{tool_name}' (ID: {request_id})")
-        self.ctx.emit("tool_confirmation_request", {"id": request_id, "tool": tool_name, "args": args})
-
         try:
-            confirmed = await future
+            try:
+                await ask(request_id)
+            except Exception as exc:
+                # If we could not even show the question, the answer is no.
+                print(f"[TOOL] Could not deliver confirmation prompt for '{tool_name}': {exc}")
+                return False
+
+            try:
+                confirmed = await asyncio.wait_for(future, CONFIRM_TIMEOUT)
+            except asyncio.TimeoutError:
+                print(f"[TOOL] Confirmation {request_id} timed out after {CONFIRM_TIMEOUT:.0f}s - denying.")
+                if on_timeout is not None:
+                    try:
+                        await on_timeout()
+                    except Exception:
+                        pass
+                return False
         finally:
             self.ctx._pending_confirmations.pop(request_id, None)
 
         print(f"[TOOL] Confirmation {request_id} resolved: {confirmed}")
-        return confirmed
+        return bool(confirmed)
