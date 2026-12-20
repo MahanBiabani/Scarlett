@@ -38,6 +38,11 @@ from plugins.smarthome import get_kasa_agent, get_smart_agent
 from plugins.cmd import get_agent as get_cmd_agent
 from plugins.printer import get_agent as get_printer_agent
 
+from core.event_dispatcher import EventDispatcher
+
+from integrations.telegram_bot.bot import TelegramBot
+from integrations.telegram_bot.events import register_telegram_events
+
 # Create a Socket.IO server
 sio = socketio.AsyncServer(async_mode='asgi', cors_allowed_origins='*')
 app = FastAPI()
@@ -99,6 +104,9 @@ signal.signal(signal.SIGTERM, signal_handler)
 audio_loop = None
 loop_task = None
 authenticator = None
+
+event_dispatcher = None
+telegram_bot = None
 # kasa_agent is built once below, after settings are loaded (it needs
 # known_devices from SETTINGS). smart_agent/cmd_agent/music_agent are
 # each other plugin's one canonical instance - imported above, not
@@ -178,6 +186,28 @@ async def startup_event():
 
     print("[SERVER] Startup: Initializing Kasa Agent...")
     await kasa_agent.initialize()
+    # Initialize Event System
+    global event_dispatcher, telegram_bot
+
+    event_dispatcher = EventDispatcher()
+
+    register_telegram_events(
+        event_dispatcher=event_dispatcher,
+        get_audio_loop=lambda: audio_loop,
+        get_telegram_bot=lambda: telegram_bot,
+        start_audio_loop=_start_audio_loop,
+    )
+
+    # Start Telegram Integration
+    try:
+        telegram_bot = TelegramBot(event_dispatcher)
+        await telegram_bot.start()
+
+        print("[SERVER] Telegram integration initialized.")
+
+    except Exception as exc:
+        telegram_bot = None
+        print(f"[SERVER] Telegram integration failed: {exc}")
 
 @app.get("/status")
 async def status():
@@ -232,6 +262,21 @@ async def disconnect(sid):
 
 @sio.event
 async def start_audio(sid, data=None):
+    await _start_audio_loop(sid, data)
+
+
+_start_lock = asyncio.Lock()
+
+
+async def _start_audio_loop(sid=None, data=None):
+    """Starts Scarlett's voice session.  Used by the UI's `start_audio` event
+    (sid = that client) and by the Telegram bridge (sid=None: headless, UI
+    attaches later via the `connect` handler).  Returns (ok, reason)."""
+    async with _start_lock:
+        return await _start_audio_loop_unlocked(sid, data)
+
+
+async def _start_audio_loop_unlocked(sid=None, data=None):
     global audio_loop, loop_task
 
     # Optional: Block if not authenticated
@@ -240,7 +285,7 @@ async def start_audio(sid, data=None):
         if authenticator and not authenticator.authenticated:
             print("Blocked start_audio: Not authenticated.")
             await sio.emit('error', {'msg': 'Authentication Required'})
-            return
+            return False, "face authentication is enabled and the laptop is locked"
 
     print("Starting Audio Loop...")
 
@@ -262,7 +307,7 @@ async def start_audio(sid, data=None):
         else:
              print("Audio loop already running. Re-connecting client to session.")
              await sio.emit('status', {'msg': 'Scarlett Already Running'})
-             return
+             return True, "already running"
 
 
     # Initialize Scarlett
@@ -328,6 +373,7 @@ async def start_audio(sid, data=None):
 
         # Start Printer Monitor
         asyncio.create_task(monitor_printers_loop())
+        return True, ""
 
     except Exception as e:
         print(f"CRITICAL ERROR STARTING Scarlett: {e}")
@@ -335,6 +381,7 @@ async def start_audio(sid, data=None):
         traceback.print_exc()
         await sio.emit('error', {'msg': f"Failed to start: {str(e)}"})
         audio_loop = None # Ensure we can try again
+        return False, str(e)
 
 
 async def monitor_printers_loop():
@@ -1396,6 +1443,17 @@ async def update_env_data(data: dict):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
 
+@app.on_event("shutdown")
+async def shutdown_event():
+    global telegram_bot
+
+    print("[SERVER] Shutting down integrations...")
+
+    if telegram_bot:
+        await telegram_bot.stop()
+        telegram_bot = None
+
+    print("[SERVER] Integrations stopped.")
 
 if __name__ == "__main__":
     uvicorn.run(
