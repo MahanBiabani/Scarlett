@@ -28,7 +28,6 @@ let
     ps: with ps; [
       pillow
       fastapi
-      mediapipe
       mss
       mutagen
       opencv4
@@ -50,6 +49,7 @@ let
       requests
       python-vlc
     ]
+    ++ lib.optional (ps ? mediapipe) ps.mediapipe
   );
 
   frontend = buildNpmPackage {
