@@ -196,6 +196,7 @@ async def startup_event():
         get_audio_loop=lambda: audio_loop,
         get_telegram_bot=lambda: telegram_bot,
         start_audio_loop=_start_audio_loop,
+        stop_audio_loop=_stop_audio_loop,
     )
 
     # Start Telegram Integration
@@ -306,6 +307,10 @@ async def _start_audio_loop_unlocked(sid=None, data=None):
              loop_task = None
         else:
              print("Audio loop already running. Re-connecting client to session.")
+             # A session started from Telegram is headless and muted. When the UI
+             # attaches, its own mute state decides whether the mic is streamed.
+             if sid is not None:
+                 audio_loop.set_paused(bool(data and data.get('muted', False)))
              await sio.emit('status', {'msg': 'Scarlett Already Running'})
              return True, "already running"
 
@@ -416,26 +421,34 @@ async def monitor_printers_loop():
 
         await asyncio.sleep(2) # Update every 2 seconds for responsiveness
 
+async def _stop_audio_loop():
+    """Stops Scarlett's voice session.  Used by the UI's `stop_audio` event and
+    by Telegram's /stop.  Returns (ok, reason)."""
+    global audio_loop
+    if not audio_loop:
+        return False, "not running"
+    # Consolidate whatever conversation is still buffered in the
+    # background - the process stays alive, so this can use the LLM.
+    try:
+        from plugins.memory.engine import get_memory_engine
+        asyncio.create_task(get_memory_engine().consolidate_pending())
+    except Exception as exc:
+        print(f"[SERVER] Could not flush memory buffer: {exc}")
+    audio_loop.stop()
+    try:
+        from plugins.timer import bind_context as bind_timer_context
+        bind_timer_context(None)
+    except Exception:
+        pass
+    print("Stopping Audio Loop")
+    audio_loop = None
+    await sio.emit('status', {'msg': 'Scarlett Stopped'})
+    return True, ""
+
+
 @sio.event
 async def stop_audio(sid):
-    global audio_loop
-    if audio_loop:
-        # Consolidate whatever conversation is still buffered in the
-        # background - the process stays alive, so this can use the LLM.
-        try:
-            from plugins.memory.engine import get_memory_engine
-            asyncio.create_task(get_memory_engine().consolidate_pending())
-        except Exception as exc:
-            print(f"[SERVER] Could not flush memory buffer: {exc}")
-        audio_loop.stop()
-        try:
-            from plugins.timer import bind_context as bind_timer_context
-            bind_timer_context(None)
-        except Exception:
-            pass
-        print("Stopping Audio Loop")
-        audio_loop = None
-        await sio.emit('status', {'msg': 'Scarlett Stopped'})
+    await _stop_audio_loop()
 
 @sio.event
 async def pause_audio(sid):

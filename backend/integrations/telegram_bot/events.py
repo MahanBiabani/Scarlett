@@ -19,12 +19,15 @@ def register_telegram_events(
     get_audio_loop,
     get_telegram_bot,
     start_audio_loop=None,
+    stop_audio_loop=None,
 ):
     """
     get_audio_loop():     the running AudioLoop or None
     get_telegram_bot():   the TelegramBot instance (for sender + config)
-    start_audio_loop():   optional coroutine function -> (ok, reason); starts
-                          the voice session without the desktop UI
+    start_audio_loop():   optional coroutine function (sid, data) -> (ok, reason);
+                          starts the voice session without the desktop UI
+    stop_audio_loop():    optional coroutine function -> (ok, reason); stops the
+                          voice session (and with it the laptop microphone)
     """
 
     def _sender():
@@ -78,7 +81,11 @@ def register_telegram_events(
         bot = get_telegram_bot()
         if bot.config.auto_start and start_audio_loop is not None:
             await sender.typing(chat_id)
-            ok, reason = await start_audio_loop()
+            # Headless start: keep the laptop microphone muted unless the
+            # owner opted in.  (Telegram voice notes never use the mic.)
+            ok, reason = await start_audio_loop(
+                None, {"muted": not bot.config.auto_start_mic}
+            )
             audio_loop = get_audio_loop()
             if not ok or audio_loop is None:
                 await origin.send_text(
@@ -156,6 +163,23 @@ def register_telegram_events(
             )
         await sender.send_text(event["chat_id"], text)
 
+    async def handle_telegram_stop(event: dict):
+        sender = _sender()
+        if sender is None:
+            return
+        chat_id = event["chat_id"]
+        if get_audio_loop() is None:
+            await sender.send_text(chat_id, "🔴 Scarlett is already offline.")
+            return
+        if stop_audio_loop is None:
+            await sender.send_text(chat_id, "⚠️ Stopping Scarlett from Telegram is not available.")
+            return
+        ok, reason = await stop_audio_loop()
+        if ok:
+            await sender.send_text(chat_id, "🔴 Scarlett stopped. The laptop microphone is off.")
+        else:
+            await sender.send_text(chat_id, f"⚠️ Could not stop Scarlett: {reason or 'unknown error'}")
+
     async def handle_telegram_confirmation(event: dict):
         audio_loop = get_audio_loop()
         event["resolved"] = bool(
@@ -167,6 +191,7 @@ def register_telegram_events(
 
     event_dispatcher.register("telegram.message", handle_telegram_message)
     event_dispatcher.register("telegram.status", handle_telegram_status)
+    event_dispatcher.register("telegram.stop", handle_telegram_stop)
     event_dispatcher.register("telegram.confirmation", handle_telegram_confirmation)
 
     return handle_telegram_message

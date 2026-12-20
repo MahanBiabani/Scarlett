@@ -31,7 +31,8 @@ def create_router(event_dispatcher, config):
         await message.answer(
             "Hello! Scarlett Telegram integration is online.\n"
             "Send me a message and I'll answer here (nothing is played on the laptop).\n"
-            "/status shows whether Scarlett is running."
+            "/status shows whether Scarlett is running.\n"
+            "/stop shuts her down (and turns the laptop microphone off)."
         )
 
     @router.message(Command("status"))
@@ -40,6 +41,13 @@ def create_router(event_dispatcher, config):
             reject(message.from_user, "/status")
             return
         await event_dispatcher.dispatch("telegram.status", {"chat_id": message.chat.id})
+
+    @router.message(Command("stop"))
+    async def stop_handler(message: Message):
+        if not is_allowed(message.from_user):
+            reject(message.from_user, "/stop")
+            return
+        await event_dispatcher.dispatch("telegram.stop", {"chat_id": message.chat.id})
 
     def base_event(message: Message) -> dict:
         return {
