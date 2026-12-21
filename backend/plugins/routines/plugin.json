@@ -1,0 +1,11 @@
+{
+    "id": "routines",
+    "name": "Routines",
+    "version": "0.1.0",
+    "description": "Create, list, pause, and delete scheduled chains of other tools by voice; runs them daily and delivers a summary (spoken if a session is live, Telegram otherwise).",
+    "author": "Scarlett",
+    "frontend": [],
+    "python_dependencies": [],
+    "npm_dependencies": {},
+    "permissions": []
+}

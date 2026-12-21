@@ -210,6 +210,18 @@ async def startup_event():
         telegram_bot = None
         print(f"[SERVER] Telegram integration failed: {exc}")
 
+    # Routines: let the scheduler reach Telegram for proactive delivery when
+    # no Scarlett session is live, then start it. Safe to start even if
+    # Telegram failed above — _deliver() just falls back to logging.
+    try:
+        from plugins.routines import bind_telegram as bind_routines_telegram, start_scheduler as start_routines_scheduler
+        owner_chat_id = next(iter(telegram_bot.config.allowed_user_ids), None) if telegram_bot else None
+        bind_routines_telegram(telegram_bot.sender if telegram_bot else None, owner_chat_id)
+        start_routines_scheduler()
+        print("[SERVER] Routines scheduler started.")
+    except Exception as exc:
+        print(f"[SERVER] Could not start routines scheduler: {exc}")
+
 @app.get("/status")
 async def status():
     return {"status": "running", "service": "Scarlett Backend"}
@@ -337,6 +349,15 @@ async def _start_audio_loop_unlocked(sid=None, data=None):
         except Exception as exc:
             print(f"[SERVER] Could not bind timer context: {exc}")
 
+        # Let the routines plugin reach this session, so a routine that
+        # fires while this session is live gets reported by Scarlett
+        # herself (via notify_model) instead of only going to Telegram.
+        try:
+            from plugins.routines import bind_context as bind_routines_context
+            bind_routines_context(audio_loop)
+        except Exception as exc:
+            print(f"[SERVER] Could not bind routines context: {exc}")
+
         # Apply current permissions
         audio_loop.update_permissions(SETTINGS["tool_permissions"])
 
@@ -440,6 +461,11 @@ async def _stop_audio_loop():
         bind_timer_context(None)
     except Exception:
         pass
+    try:
+        from plugins.routines import bind_context as bind_routines_context
+        bind_routines_context(None)
+    except Exception:
+        pass
     print("Stopping Audio Loop")
     audio_loop = None
     await sio.emit('status', {'msg': 'Scarlett Stopped'})
@@ -504,6 +530,11 @@ async def shutdown(sid, data=None):
         try:
             from plugins.timer import bind_context as bind_timer_context
             bind_timer_context(None)
+        except Exception:
+            pass
+        try:
+            from plugins.routines import bind_context as bind_routines_context
+            bind_routines_context(None)
         except Exception:
             pass
         audio_loop = None
@@ -1465,6 +1496,12 @@ async def shutdown_event():
     if telegram_bot:
         await telegram_bot.stop()
         telegram_bot = None
+
+    try:
+        from plugins.routines import stop_scheduler as stop_routines_scheduler
+        stop_routines_scheduler()
+    except Exception as exc:
+        print(f"[SERVER] Could not stop routines scheduler cleanly: {exc}")
 
     print("[SERVER] Integrations stopped.")
 
