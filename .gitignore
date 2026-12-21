@@ -52,3 +52,4 @@ backend/structured_data.json
 backend/memory_store/
 logs/
 backend/telegram_inbox/
+backend/routines_store/
