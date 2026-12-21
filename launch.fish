@@ -4,7 +4,7 @@ source Scarlett_env/bin/activate.fish
 
 mkdir -p logs
 
-proxychains4 python backend/server.py >logs/backend.log 2>&1 &
+python backend/server.py >logs/backend.log 2>&1 &
 set backend_pid $last_pid
 
 function cleanup --on-event fish_exit
