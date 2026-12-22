@@ -81,6 +81,7 @@
 
           PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+          ELECTRON_OVERRIDE_DIST_PATH = "${pkgs.electron}/bin";
 
           shellHook = ''
             export SCARLETT_ROOT="$(pwd)"

@@ -1,0 +1,12 @@
+name: nix
+on: [push, workflow_dispatch]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix flake check
+      - run: nix develop -c python -c "import fastapi, uvicorn, cv2; print('ok')"
+      - run: nix develop -c npm ci
