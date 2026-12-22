@@ -1,0 +1,13 @@
+{
+    "id": "apps",
+    "name": "Applications",
+    "version": "1.0.0",
+    "description": "Opens installed desktop applications on Linux and Windows.",
+    "author": "Scarlett",
+    "frontend": [],
+    "python_dependencies": [],
+    "npm_dependencies": {},
+    "permissions": [
+        "system_control"
+    ]
+}
