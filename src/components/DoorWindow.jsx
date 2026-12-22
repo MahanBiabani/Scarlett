@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, RefreshCw, Lock, Unlock, DoorOpen } from 'lucide-react';
+import { X, RefreshCw, Sun, Palette, Lock, Unlock, DoorOpen } from 'lucide-react';
 
 const DoorWindow = ({
     socket,
@@ -19,10 +19,10 @@ const DoorWindow = ({
         if (!socket) return;
 
         const onUpdate = (updateData) => {
-            if (updateData && updateData.ip) {
+            if (updateData && updateData.id) {
                 setLoadingDevices(prev => {
                     const next = { ...prev };
-                    delete next[updateData.ip];
+                    delete next[updateData.id];
                     return next;
                 });
             }
@@ -44,11 +44,27 @@ const DoorWindow = ({
         setTimeout(() => setIsThinking(false), 10000);
     };
 
-    const handleToggleLock = (ip, isLocked) => {
-        setLoadingDevices(prev => ({ ...prev, [ip]: true }));
+    const handleToggle = (id, currentState) => {
+        setLoadingDevices(prev => ({ ...prev, [id]: true }));
         socket.emit('control_door', {
-            ip: ip,
-            action: isLocked ? 'unlock' : 'lock'
+            id: id,
+            action: currentState ? 'off' : 'on'
+        });
+    };
+
+    const handleBrightness = (id, val) => {
+        socket.emit('control_door', {
+            id: id,
+            action: 'brightness',
+            value: parseInt(val)
+        });
+    };
+
+    const handleColor = (id, hue) => {
+        socket.emit('control_door', {
+            id: id,
+            action: 'color',
+            value: { h: parseInt(hue), s: 100, v: 100 }
         });
     };
 
@@ -60,8 +76,8 @@ const DoorWindow = ({
                 left: position?.x || window.innerWidth / 2,
                 top: position?.y || window.innerHeight / 2,
                 transform: "translate(-50%, -50%)",
-                width: 360,
-                minHeight: 250,
+                width: 320,
+                minHeight: 200,
                 pointerEvents: 'auto',
                 zIndex: zIndex
             }}
@@ -73,7 +89,7 @@ const DoorWindow = ({
             >
                 <span className="win-title">
                     <span className={`status-dot${devices.length > 0 ? ' is-on' : ''}`} />
-                    Smart doors
+                    Doors
                 </span>
                 <button onClick={onClose} className="icon-btn" aria-label="Close">
                     <X size={16} />
@@ -83,7 +99,7 @@ const DoorWindow = ({
             <div className="win-body win-scroll">
                 {devices.length === 0 && !isThinking && (
                     <div className="empty">
-                        <p>No door locks found. Make sure they are on the same network as this computer.</p>
+                        <p>No doors found. Make sure they are on the same network as this computer.</p>
                         <button onClick={handleDiscover} className="btn">
                             <RefreshCw size={14} /> Look for doors
                         </button>
@@ -93,43 +109,66 @@ const DoorWindow = ({
                 {isThinking && (
                     <div className="empty">
                         <div className="spinner" />
-                        <p>Scanning the network…</p>
+                        <p>Looking for devices…</p>
                     </div>
                 )}
 
-                {devices.map((dev) => {
-                    const isLocked = dev.is_locked ?? dev.is_on ?? false;
-                    const isLoading = loadingDevices[dev.ip];
-
-                    return (
-                        <div key={dev.ip} className="device">
-                            <div className="device-top">
-                                <div className="device-id">
-                                    <span className="device-name">{dev.alias}</span>
-                                    <span className="device-meta">{dev.ip}</span>
-                                    <span className={`device-state ${isLocked ? 'is-locked' : 'is-unlocked'}`}>
-                                        {isLocked ? 'Locked' : 'Unlocked'}
-                                    </span>
-                                </div>
-                                <button
-                                    onClick={() => handleToggleLock(dev.ip, isLocked)}
-                                    disabled={isLoading}
-                                    title={isLocked ? 'Unlock door' : 'Lock door'}
-                                    aria-label={isLocked ? `Unlock ${dev.alias}` : `Lock ${dev.alias}`}
-                                    className={`device-toggle ${isLocked ? 'is-locked' : 'is-unlocked'}`}
-                                >
-                                    {isLoading ? (
-                                        <div className="spinner spinner-sm" />
-                                    ) : isLocked ? (
-                                        <Lock size={18} />
-                                    ) : (
-                                        <Unlock size={18} />
-                                    )}
-                                </button>
+                {devices.map((dev) => (
+                    <div key={dev.id} className="device">
+                        <div className="device-top">
+                            <div className="device-id">
+                                <span className="device-name">{dev.alias}</span>
+                                <span className="device-meta">{dev.id}</span>
                             </div>
+                            <button
+                                onClick={() => handleToggle(dev.id, dev.is_on)}
+                                disabled={loadingDevices[dev.id] || !dev.online}
+                                aria-pressed={!!dev.is_on}
+                                aria-label={dev.is_on ? `Close ${dev.alias}` : `Open ${dev.alias}`}
+                                className="device-toggle"
+                            >
+                                {loadingDevices[dev.id] ? (
+                                    <div className="spinner spinner-sm" />
+                                ) : (
+                                    dev.is_on ? <Unlock size={18} /> : <Lock size={18} />
+                                )}
+                            </button>
                         </div>
-                    );
-                })}
+
+                        {dev.has_brightness && dev.is_on && (
+                            <div className="device-slider">
+                                <Sun size={14} />
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="100"
+                                    defaultValue={dev.brightness || 100}
+                                    onChange={(e) => handleBrightness(dev.id, e.target.value)}
+                                    className="range"
+                                    aria-label="Brightness"
+                                />
+                            </div>
+                        )}
+
+                        {dev.has_color && dev.is_on && (
+                            <div className="device-slider">
+                                <Palette size={14} />
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="360"
+                                    defaultValue={(dev.hsv && dev.hsv.h) || 0}
+                                    onChange={(e) => handleColor(dev.id, e.target.value)}
+                                    className="range range-hue"
+                                    aria-label="Color"
+                                    style={{
+                                        background: 'linear-gradient(to right, red, yellow, lime, red, blue, magenta, red)'
+                                    }}
+                                />
+                            </div>
+                        )}
+                    </div>
+                ))}
             </div>
 
             {devices.length > 0 && (
@@ -144,7 +183,7 @@ const DoorWindow = ({
 };
 
 DoorWindow.pluginMeta = {
-    label: "Smart Door",
+    label: "Doors",
     icon: DoorOpen,
 };
 

@@ -13,7 +13,7 @@ Handler signature:
     async def handler(ctx, fc) -> Optional[str]
 
     - ctx: the running AudioLoop instance (self). Gives access to
-      ctx.project_manager, ctx.kasa_agent, ctx.session, ctx.sio, etc.
+      ctx.project_manager, ctx.session, ctx.sio, etc.
     - fc:  the raw Gemini FunctionCall (fc.id, fc.name, fc.args).
     - Return a string  -> sent back to the model as the tool's result.
     - Return None       -> no function response is sent (e.g. because the

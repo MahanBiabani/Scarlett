@@ -168,13 +168,12 @@ Step 'Python dependencies'
 $reqFile = Join-Path $env:TEMP 'scarlett-requirements.txt'
 $lines = Get-Content (Join-Path $Root 'requirements.txt') | Where-Object {
     $t = $_.Trim()
-    $t -and ($t -notmatch '(?i)^(kasa|python-kasa|ddgs|browser-use|browser_use)$')
+    $t -and ($t -notmatch '(?i)^(ddgs|browser-use|browser_use)$')
 }
-$lines += @('python-kasa<0.14', 'ddgs', 'browser-use>=1.0,<2', 'pycaw', 'comtypes')
+$lines += @('paho-mqtt>=2.0', 'ddgs', 'browser-use>=1.0,<2', 'pycaw', 'comtypes')
 Set-Content -Path $reqFile -Value $lines -Encoding ASCII
 
 Run-Native { & $VenvPy -m pip install --disable-pip-version-check --upgrade pip setuptools wheel } 'pip upgrade failed'
-& $VenvPy -m pip uninstall -y kasa | Out-Null
 Run-Native { & $VenvPy -m pip install --disable-pip-version-check -r $reqFile } 'Installing Python packages failed'
 Remove-Item $reqFile -ErrorAction SilentlyContinue
 Ok 'Python packages installed'
@@ -268,7 +267,7 @@ $checkPy = Join-Path $env:TEMP 'scarlett-check.py'
 Set-Content -Path $checkPy -Encoding ASCII -Value @'
 import importlib, sys, warnings
 warnings.filterwarnings("ignore")
-mods = "fastapi socketio uvicorn dotenv aiohttp requests numpy cv2 mediapipe PIL mss psutil pyaudio build123d chess ddgs browser_use kasa vlc zeroconf playwright googleapiclient google_auth_oauthlib google.genai mutagen pyautogui pycaw".split()
+mods = "fastapi socketio uvicorn dotenv aiohttp requests numpy cv2 mediapipe PIL mss psutil pyaudio build123d chess ddgs browser_use paho.mqtt vlc zeroconf playwright googleapiclient google_auth_oauthlib google.genai mutagen pyautogui pycaw".split()
 bad = []
 for name in mods:
     try:

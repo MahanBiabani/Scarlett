@@ -307,6 +307,8 @@ class AudioLoop(AudioIOMixin, VideoIOMixin):
 
         self.permissions = {} # Default Empty (Will treat unset as True)
         self._pending_confirmations = {}
+        self._tool_tasks = set()
+        self._tool_lock = asyncio.Lock()
 
         # Plugin-based tool dispatcher: routes every tool call from Gemini to
         # its plugin handler in backend/plugins/. See core/tool_dispatcher.py.
@@ -426,6 +428,17 @@ class AudioLoop(AudioIOMixin, VideoIOMixin):
         future.set_result(confirmed)
         return True
 
+    async def _run_tools(self, calls, session):
+        async with self._tool_lock:  # keep tools in the order they were requested
+            responses = []
+            for fc in calls:
+                print(f"[scarlett DEBUG] [TOOL] Detected tool call: '{fc.name}' with args: {fc.args}")
+                result = await self.tool_dispatcher.dispatch(fc)
+                if result is not None:
+                    responses.append(result)
+            if responses and session is self.session:  # drop replies for a dead session
+                await session.send_tool_response(function_responses=responses)
+
     async def receive_audio(self):
         "Background task to reads from the websocket and write pcm chunks to the output queue"
         try:
@@ -517,14 +530,10 @@ class AudioLoop(AudioIOMixin, VideoIOMixin):
                     # 3. Handle Tool Calls
                     if response.tool_call:
                         print("The tool was called")
-                        function_responses = []
-                        for fc in response.tool_call.function_calls:
-                            print(f"[scarlett DEBUG] [TOOL] Detected tool call: '{fc.name}' with args: {fc.args}")
-                            function_response = await self.tool_dispatcher.dispatch(fc)
-                            if function_response is not None:
-                                function_responses.append(function_response)
-                        if function_responses:
-                            await self.session.send_tool_response(function_responses=function_responses)
+                        # Run in the background: a pending approval must not stall this loop.
+                        task = asyncio.create_task(self._run_tools(response.tool_call.function_calls, self.session))
+                        self._tool_tasks.add(task)
+                        task.add_done_callback(self._tool_tasks.discard)
                 
                 # Turn/Response Loop Finished
                 self.flush_chat()

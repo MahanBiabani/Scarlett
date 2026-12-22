@@ -20,6 +20,7 @@ Scarlett runs as a small **Electron desktop app** (React frontend) talking to a 
   - [Quick Install](#quick-install-recommended)
   - [Configure Environment Variables](#4-configure-environment-variables)
   - [Run It](#5-run-it)
+- [MQTT Broker (Smart Home)](#mqtt-broker-smart-home)
 - [Writing Your Own Plugin](#writing-your-own-plugin)
 - [Platform Support](#platform-support)
 - [Troubleshooting](#troubleshooting)
@@ -43,7 +44,7 @@ Scarlett talks like a person (via Gemini's native-audio model), not a script —
 - 🖥️ **Computer control** — keyboard/shortcut control, running terminal commands, reading/writing files inside project folders.
 - 🌐 **Web agent** — drives a real browser (Playwright) to complete multi-step tasks, streaming a live view of the page to the UI.
 - 🧊 **CAD generation** — generates and iterates parametric 3D models from natural language (via `build123d`) and shows them in an interactive viewer.
-- 💡 **Smart home** — discovers and controls Kasa smart lights and smart door locks.
+- 💡 **Smart home** — controls smart lights, door locks and robots over MQTT (see `firmware/`).
 - 📧 **Email** — drafts and sends email in your voice/personality, from just a stated reason (no dictating subject/body).
 - ♟️ **Games** — full interactive chess matches against Scarlett, on-screen boards.
 - 🎵 **Music** — search/play/control a local music library with a synced player UI with navidrome music server.
@@ -164,6 +165,80 @@ npm start        # launch Electron against the production build
 Once the window opens, hit the **mic button** to start talking.
 
 
+## MQTT Broker (Smart Home)
+
+The smart-home plugin talks to lights, doors and robots through an [MQTT](https://mosquitto.org) broker. You only need one if you use that plugin. Install [Mosquitto](https://mosquitto.org) once on the computer that runs Scarlett; it then starts with the system. Follow the section for your system, then finish with [Tell Scarlett about it](#3-tell-scarlett-about-it-all-platforms).
+
+### Windows
+
+1. Download and install the Windows installer from <https://mosquitto.org/download/>. It installs a service under `C:\Program Files\mosquitto`.
+2. Open **Command Prompt as administrator** and create the user (pick your own password):
+   ```
+   cd "C:\Program Files\mosquitto"
+   mosquitto_passwd -c -b passwd scarlett YOUR_PASSWORD
+   ```
+3. Open `mosquitto.conf` in that folder with Notepad (as administrator) and add at the end:
+   ```
+   listener 1883
+   allow_anonymous false
+   password_file C:\Program Files\mosquitto\passwd
+   ```
+4. Restart the service: `net stop mosquitto` then `net start mosquitto`.
+5. Only if other devices on your network will connect, open the port:
+   ```
+   netsh advfirewall firewall add rule name="Mosquitto" dir=in action=allow protocol=TCP localport=1883
+   ```
+
+### Ubuntu, Debian, Linux Mint
+
+```bash
+sudo apt install mosquitto mosquitto-clients
+sudo mosquitto_passwd -c -b /etc/mosquitto/passwd scarlett 'YOUR_PASSWORD'
+sudo chown mosquitto:mosquitto /etc/mosquitto/passwd && sudo chmod 640 /etc/mosquitto/passwd
+printf 'listener 1883\nallow_anonymous false\npassword_file /etc/mosquitto/passwd\n' | sudo tee -a /etc/mosquitto/mosquitto.conf
+sudo systemctl enable --now mosquitto && sudo systemctl restart mosquitto
+```
+
+With `ufw` enabled and external devices: `sudo ufw allow 1883/tcp`.
+
+### Arch, Manjaro, EndeavourOS, Omarchy
+
+Same commands as Ubuntu, but install with `sudo pacman -S mosquitto` (clients are included).
+
+### Fedora, RHEL, Rocky, Alma
+
+Install with `sudo dnf install mosquitto`, then the same commands as Ubuntu. With `firewalld` and external devices:
+
+```bash
+sudo firewall-cmd --permanent --add-port=1883/tcp && sudo firewall-cmd --reload
+```
+
+### openSUSE
+
+Install with `sudo zypper install mosquitto`, then the same commands as Ubuntu.
+
+### 3. Tell Scarlett about it (all platforms)
+
+Add to `backend/.env`:
+
+```
+MQTT_HOST=localhost
+MQTT_PORT=1883
+MQTT_USER=scarlett
+MQTT_PASSWORD=YOUR_PASSWORD
+```
+
+Test it (on Windows run it inside the mosquitto folder). It should wait without errors:
+
+```
+mosquitto_sub -h localhost -u scarlett -P 'YOUR_PASSWORD' -t 'scarlett/#' -v
+```
+
+Tips:
+- If only Scarlett on this computer uses the broker, write `listener 1883 127.0.0.1` instead of `listener 1883` so nothing outside can reach it. Switch back when you add network devices.
+- `Connection refused`: the service is not running. Check `systemctl status mosquitto` (Linux) or `services.msc` (Windows).
+- Device firmware and the Raspberry Pi robot bridge live in `firmware/`.
+
 ## Writing Your Own Plugin
 
 Minimal example — `backend/plugins/hello/__init__.py`:
@@ -216,7 +291,8 @@ Scarlett is currently **built and tested on Linux only** and its highly recommen
 | `playwright install` fails or browser doesn't launch | Re-run `playwright install` inside the activated venv; on Linux you may also need `playwright install-deps`. |
 | No response after hitting the mic button | Check `GEMINI_API_KEY` is set in `backend/.env` (or via Full Settings) and that the key has Live API access. |
 | Email plugin errors on first use | Confirm `credentials.json` is in `backend/plugins/email/` and you completed the [OAuth flow](#google-oauth-setup-gmail); delete `token.json` and retry if a previous auth attempt was interrupted. |
-| Printer/smart-home plugin finds no devices | These rely on local network discovery — make sure your machine, printer, and Kasa devices are all on the same network/subnet. |
+| Printer plugin finds no devices | It relies on local network discovery — make sure your machine and printer are on the same network/subnet. |
+| Smart-home plugin finds no devices or says it cannot reach the broker | Install and start Mosquitto and set the `MQTT_*` variables: see [MQTT Broker](#mqtt-broker-smart-home). Devices must be on the same network and use the same username and password. |
 | Face auth doesn't unlock | Confirm face-auth is enabled in Settings and a reference image exists (`reference.jpg`) — this feature is off by default. |
 |Scarlett hears her own voice as mic input on ASUS devices|Set AUdio noise canceling on 'Single Presenter mode' via MyAsus|
 

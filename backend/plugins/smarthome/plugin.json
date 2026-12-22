@@ -2,13 +2,13 @@
     "id": "smarthome",
     "name": "Smart Home",
     "version": "1.0.0",
-    "description": "Discovers and controls Kasa smart lights and smart door locks.",
+    "description": "Controls smart lights, door locks and robots over MQTT.",
     "author": "Scarlett",
     "frontend": [
         {
-            "component": "KasaWindow",
-            "file": "KasaWindow.jsx",
-            "ui_id": "kasa"
+            "component": "LightWindow",
+            "file": "LightWindow.jsx",
+            "ui_id": "light"
         },
         {
             "component": "DoorWindow",
@@ -17,8 +17,7 @@
         }
     ],
     "python_dependencies": [
-        "python-kasa",
-        "aiohttp"
+        "paho-mqtt"
     ],
     "npm_dependencies": {},
     "permissions": [

@@ -10,9 +10,9 @@
         "file": "CadWindow.jsx"
     },
     {
-        "id": "kasa",
-        "component": "KasaWindow",
-        "file": "KasaWindow.jsx"
+        "id": "light",
+        "component": "LightWindow",
+        "file": "LightWindow.jsx"
     },
     {
         "id": "door",

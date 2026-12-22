@@ -181,6 +181,8 @@ function App() {
         setZIndexOrder(prev => prev.includes(pluginName) ? prev : [...prev, pluginName]);
     };
 
+    const deviceCache = useRef({});
+
     const closeWindow = (pluginName) => {
         setActiveWindows(prev => { const n = { ...prev }; delete n[pluginName]; return n; });
     };
@@ -193,7 +195,7 @@ function App() {
         if (activeWindows[pluginName] !== undefined) {
             closeWindow(pluginName);
         } else {
-            openWindow(pluginName);
+            openWindow(pluginName, deviceCache.current[pluginName] || {});
         }
     };
 
@@ -352,6 +354,11 @@ function App() {
         socket.on('error', (data) => addMessage('System', `Error: ${data.msg}`));
 
         socket.on('open_plugin', (data) => openWindow(data.plugin, data.payload || {}));
+        socket.on('device_list', (data) => {
+            deviceCache.current[data.plugin] = { devices: data.devices };
+            setActiveWindows(prev => prev[data.plugin] === undefined ? prev
+                : { ...prev, [data.plugin]: { ...prev[data.plugin], devices: data.devices } });
+        });
         socket.on('plugin_update', (data) => updateWindowData(data.plugin, data.data || {}));
 
         socket.on('open_music_window', () => openWindow('music'));
@@ -419,7 +426,7 @@ function App() {
             clearInterval(timer);
             socket.off('connect'); socket.off('disconnect'); socket.off('status'); socket.off('audio_data');
             socket.off('auth_status'); socket.off('settings'); socket.off('error'); socket.off('open_plugin');
-            socket.off('plugin_update'); socket.off('open_music_window'); socket.off('open_chess_window');
+            socket.off('plugin_update'); socket.off('device_list'); socket.off('open_music_window'); socket.off('open_chess_window');
             socket.off('request_print_window'); socket.off('cad_data'); socket.off('cad_thought'); socket.off('cad_status');
             socket.off('browser_frame'); socket.off('transcription'); socket.off('tool_confirmation_request');
             socket.off('project_update'); socket.off('memory_saved');
@@ -457,7 +464,7 @@ function App() {
 
         const timer = setTimeout(() => {
             hasAutoConnectedRef.current = true;
-            socket.emit('discover_kasa'); socket.emit('discover_door'); socket.emit('discover_printers');
+            socket.emit('discover_light'); socket.emit('discover_door'); socket.emit('discover_printers');
 
             const index = micDevices.findIndex(d => d.deviceId === selectedMicId);
             const queryDevice = micDevices.find(d => d.deviceId === selectedMicId);

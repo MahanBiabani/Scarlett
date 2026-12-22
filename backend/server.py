@@ -34,7 +34,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 import Scarlett
 from authenticator import FaceAuthenticator
-from plugins.smarthome import get_kasa_agent, get_smart_agent
+from plugins.smarthome import bus as device_bus
 from plugins.cmd import get_agent as get_cmd_agent
 from plugins.printer import get_agent as get_printer_agent
 
@@ -107,11 +107,6 @@ authenticator = None
 
 event_dispatcher = None
 telegram_bot = None
-# kasa_agent is built once below, after settings are loaded (it needs
-# known_devices from SETTINGS). smart_agent/cmd_agent/music_agent are
-# each other plugin's one canonical instance - imported above, not
-# constructed here.
-smart_agent = get_smart_agent()
 cmd_agent = get_cmd_agent()
 SETTINGS_FILE = Path(__file__).parent / "settings.json"
 DEFAULT_SETTINGS = {
@@ -127,8 +122,6 @@ DEFAULT_SETTINGS = {
         "list_projects": True
     },
     "printers": [], # List of {host, port, name, type}
-    "kasa_devices": [], # List of {ip, alias, model}
-    "door_devices": [], # List of {ip, alias, model}
     "camera_flipped": False, # Invert cursor horizontal direction
     "cursor_sensitivity": 2.0,
     "selected_mic": "",
@@ -168,7 +161,6 @@ def save_settings():
 load_settings()
 
 authenticator = None
-kasa_agent = get_kasa_agent(known_devices=SETTINGS.get("kasa_devices"))
 # tool_permissions is now SETTINGS["tool_permissions"]
 
 @app.on_event("startup")
@@ -184,8 +176,8 @@ async def startup_event():
     except Exception as e:
         print(f"[SERVER DEBUG] Error checking loop: {e}")
 
-    print("[SERVER] Startup: Initializing Kasa Agent...")
-    await kasa_agent.initialize()
+    device_bus.listeners.append(lambda dev_id: asyncio.ensure_future(push_devices(dev_id)))
+    device_bus.start()
     # Initialize Event System
     global event_dispatcher, telegram_bot
 
@@ -672,67 +664,22 @@ async def upload_memory(sid, data):
         print(f"Error uploading memory: {e}")
         await sio.emit('error', {'msg': f"Failed to upload memory: {str(e)}"})
 
+async def push_devices(dev_id=None, room=None):
+    for window, kind in (("light", "light"), ("door", "door")):
+        await sio.emit('device_list', {'plugin': window, 'devices': device_bus.list(kind)}, room=room)
+    if dev_id:
+        await sio.emit('light_update', {'id': dev_id}, room=room)
+        await sio.emit('door_update', {'id': dev_id}, room=room)
+
 @sio.event
-async def discover_kasa(sid):
-    print(f"Received discover_kasa request")
-    try:
-        devices = await smart_agent.discover_devices()
-        devices = smart_agent.get_device_by_type(devices=devices, target_type="light")
-        await sio.emit(
-            'plugin_update',
-            {
-                'plugin': 'kasa',
-                'data': {
-                    'devices': devices
-                }
-            },
-            room=sid
-        )
-        await sio.emit('status', {'msg': f"Found {len(devices)} light devices"})
-
-        # Save to settings
-        saved_devices = []
-        for d in devices:
-            saved_devices.append({
-                "ip": d["ip"],
-                "alias": d["alias"],
-                "model": d["model"]
-            })
-
-        SETTINGS["kasa_devices"] = saved_devices
-        save_settings()
-        print(f"[SERVER] Saved {len(saved_devices)} light devices to settings.")
-
-    except Exception as e:
-        print(f"Error discovering lights: {e}")
-        await sio.emit('error', {'msg': f"Light Discovery Failed: {str(e)}"})
+async def discover_light(sid):
+    device_bus.start()
+    await push_devices(room=sid)
 
 @sio.event
 async def discover_door(sid):
-    print(f"Received discover_door request")
-    try:
-        devices = await smart_agent.discover_devices()
-        devices = smart_agent.get_device_by_type(devices=devices, target_type="door")
-        await sio.emit('door_devices', devices)
-        await sio.emit('status', {'msg': f"Found {len(devices)} door devices"})
-
-        # Save to settings
-        saved_devices = []
-        for d in devices:
-            saved_devices.append({
-                "ip": d["ip"],
-                "alias": d["alias"],
-                "model": d["model"]
-            })
-
-        SETTINGS["door_devices"] = saved_devices
-        save_settings()
-        print(f"[SERVER] Saved {len(saved_devices)} door devices to settings.")
-
-    except Exception as e:
-        print(f"Error discovering lights: {e}")
-        await sio.emit('error', {'msg': f"Door Discovery Failed: {str(e)}"})
-
+    device_bus.start()
+    await push_devices(room=sid)
 
 @sio.event
 async def iterate_cad(sid, data):
@@ -1019,73 +966,29 @@ async def get_slicer_profiles(sid):
         print(f"Error getting slicer profiles: {e}")
         await sio.emit('error', {'msg': f"Failed to get profiles: {str(e)}"})
 
+async def _ui_command(sid, kind, data):
+    action, value = data.get('action'), data.get('value')
+    if action in ('on', 'off'):
+        cmd = {'on': action == 'on'}
+    elif action == 'brightness':
+        cmd = {'brightness': int(value)}
+    elif action == 'color':
+        cmd = {'hue': int(value['h']), 'sat': 100}
+    else:
+        return
+    ok, msg = await device_bus.command(data.get('id'), kind, cmd)
+    if not ok:
+        await sio.emit('error', {'msg': msg}, room=sid)
+        await sio.emit(f'{kind}_update', {'id': data.get('id')}, room=sid)
+
 @sio.event
-async def control_kasa(sid, data):
-    ip = data.get('ip')
-    action = data.get('action')
-    print(f"Light Control: {ip} -> {action}")
+async def control_light(sid, data):
+    await _ui_command(sid, 'light', data)
 
-    try:
-        success = False
-
-        if action == "on":
-            r = requests.post(f"http://{ip}/led/on", timeout=5)
-            success = r.status_code == 200
-
-        elif action == "off":
-            r = requests.post(f"http://{ip}/led/off", timeout=5)
-            success = r.status_code == 200
-
-        elif action == "brightness":
-            val = data.get('value')
-            r = requests.post(f"http://{ip}/command", data=f"brightness:{val}", timeout=5)
-            success = r.status_code == 200
-
-        elif action == "color":
-            h = data.get('value', {}).get('h', 0)
-            r = requests.post(f"http://{ip}/command", data=f"color:{h}", timeout=5)
-            success = r.status_code == 200
-
-        if success:
-            await sio.emit('kasa_update', {
-                'ip': ip,
-                'is_on': True if action == "on" else (False if action == "off" else None),
-                'brightness': data.get('value') if action == "brightness" else None,
-            })
-        else:
-            await sio.emit('error', {'msg': f"Failed to control device {ip}"})
-
-    except Exception as e:
-        print(f"Error controlling light: {e}")
-        await sio.emit('error', {'msg': f"Light Control Error: {str(e)}"})
 @sio.event
 async def control_door(sid, data):
-    ip = data.get('ip')
-    action = data.get('action')
-    print(f"Door Control: {ip} -> {action}")
+    await _ui_command(sid, 'door', data)
 
-    try:
-        success = False
-
-        if action == "on":
-            r = requests.post(f"http://{ip}/relay/on", timeout=5)
-            success = r.status_code == 200
-
-        elif action == "off":
-            r = requests.post(f"http://{ip}/relay/off", timeout=5)
-            success = r.status_code == 200
-
-        if success:
-            await sio.emit('door_update', {
-                'ip': ip,
-                'is_on': True if action == "on" else (False if action == "off" else None),
-            })
-        else:
-            await sio.emit('error', {'msg': f"Failed to control device {ip}"})
-
-    except Exception as e:
-        print(f"Error controlling light: {e}")
-        await sio.emit('error', {'msg': f"Light Control Error: {str(e)}"})
 @sio.event
 async def get_settings(sid):
     await sio.emit('settings', SETTINGS)

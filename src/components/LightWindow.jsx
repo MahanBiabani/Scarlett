@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, RefreshCw, Power, Sun, Palette, Lightbulb } from 'lucide-react';
 
-const KasaWindow = ({
+const LightWindow = ({
     socket,
     position,
     onClose,
@@ -19,17 +19,17 @@ const KasaWindow = ({
         if (!socket) return;
 
         const onUpdate = (updateData) => {
-            if (updateData && updateData.ip) {
+            if (updateData && updateData.id) {
                 setLoadingDevices(prev => {
                     const next = { ...prev };
-                    delete next[updateData.ip];
+                    delete next[updateData.id];
                     return next;
                 });
             }
         };
 
-        socket.on('kasa_update', onUpdate);
-        return () => socket.off('kasa_update', onUpdate);
+        socket.on('light_update', onUpdate);
+        return () => socket.off('light_update', onUpdate);
     }, [socket]);
 
     useEffect(() => {
@@ -40,29 +40,29 @@ const KasaWindow = ({
 
     const handleDiscover = () => {
         setIsThinking(true);
-        socket.emit('discover_kasa');
+        socket.emit('discover_light');
         setTimeout(() => setIsThinking(false), 10000);
     };
 
-    const handleToggle = (ip, currentState) => {
-        setLoadingDevices(prev => ({ ...prev, [ip]: true }));
-        socket.emit('control_kasa', {
-            ip: ip,
+    const handleToggle = (id, currentState) => {
+        setLoadingDevices(prev => ({ ...prev, [id]: true }));
+        socket.emit('control_light', {
+            id: id,
             action: currentState ? 'off' : 'on'
         });
     };
 
-    const handleBrightness = (ip, val) => {
-        socket.emit('control_kasa', {
-            ip: ip,
+    const handleBrightness = (id, val) => {
+        socket.emit('control_light', {
+            id: id,
             action: 'brightness',
             value: parseInt(val)
         });
     };
 
-    const handleColor = (ip, hue) => {
-        socket.emit('control_kasa', {
-            ip: ip,
+    const handleColor = (id, hue) => {
+        socket.emit('control_light', {
+            id: id,
             action: 'color',
             value: { h: parseInt(hue), s: 100, v: 100 }
         });
@@ -70,8 +70,8 @@ const KasaWindow = ({
 
     return (
         <div
-            id="kasa"
-            className={`win${activeDragElement === "kasa" ? " is-dragging" : ""}`}
+            id="light"
+            className={`win${activeDragElement === "light" ? " is-dragging" : ""}`}
             style={{
                 left: position?.x || window.innerWidth / 2,
                 top: position?.y || window.innerHeight / 2,
@@ -84,7 +84,7 @@ const KasaWindow = ({
         >
             <div
                 data-drag-handle
-                onMouseDown={(e) => onMouseDown && onMouseDown(e, 'kasa')}
+                onMouseDown={(e) => onMouseDown && onMouseDown(e, 'light')}
                 className="win-head"
             >
                 <span className="win-title">
@@ -109,25 +109,25 @@ const KasaWindow = ({
                 {isThinking && (
                     <div className="empty">
                         <div className="spinner" />
-                        <p>Scanning the network…</p>
+                        <p>Looking for devices…</p>
                     </div>
                 )}
 
                 {devices.map((dev) => (
-                    <div key={dev.ip} className="device">
+                    <div key={dev.id} className="device">
                         <div className="device-top">
                             <div className="device-id">
                                 <span className="device-name">{dev.alias}</span>
-                                <span className="device-meta">{dev.ip}</span>
+                                <span className="device-meta">{dev.id}</span>
                             </div>
                             <button
-                                onClick={() => handleToggle(dev.ip, dev.is_on)}
-                                disabled={loadingDevices[dev.ip]}
+                                onClick={() => handleToggle(dev.id, dev.is_on)}
+                                disabled={loadingDevices[dev.id] || !dev.online}
                                 aria-pressed={!!dev.is_on}
                                 aria-label={dev.is_on ? `Turn off ${dev.alias}` : `Turn on ${dev.alias}`}
                                 className="device-toggle"
                             >
-                                {loadingDevices[dev.ip] ? (
+                                {loadingDevices[dev.id] ? (
                                     <div className="spinner spinner-sm" />
                                 ) : (
                                     <Power size={18} />
@@ -143,7 +143,7 @@ const KasaWindow = ({
                                     min="0"
                                     max="100"
                                     defaultValue={dev.brightness || 100}
-                                    onChange={(e) => handleBrightness(dev.ip, e.target.value)}
+                                    onChange={(e) => handleBrightness(dev.id, e.target.value)}
                                     className="range"
                                     aria-label="Brightness"
                                 />
@@ -158,7 +158,7 @@ const KasaWindow = ({
                                     min="0"
                                     max="360"
                                     defaultValue={(dev.hsv && dev.hsv.h) || 0}
-                                    onChange={(e) => handleColor(dev.ip, e.target.value)}
+                                    onChange={(e) => handleColor(dev.id, e.target.value)}
                                     className="range range-hue"
                                     aria-label="Color"
                                     style={{
@@ -182,9 +182,9 @@ const KasaWindow = ({
     );
 };
 
-KasaWindow.pluginMeta = {
+LightWindow.pluginMeta = {
     label: "Smart Lights",
     icon: Lightbulb,
 };
 
-export default KasaWindow;
+export default LightWindow;

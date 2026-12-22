@@ -179,11 +179,6 @@ class TestAgentImports:
         assert WebAgent is not None
         print("WebAgent imported")
     
-    def test_kasa_agent_import(self):
-        """Test KasaAgent is imported."""
-        from Scarlett import KasaAgent
-        assert KasaAgent is not None
-        print("KasaAgent imported")
     
     def test_printer_agent_import(self):
         """Test PrinterAgent is imported."""

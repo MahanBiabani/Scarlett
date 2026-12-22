@@ -398,9 +398,9 @@ install_python_deps() {
   req="$(mktemp)"
 
   {
-    grep -viE '^[[:space:]]*(kasa|python-kasa|ddgs|browser-use|browser_use)[[:space:]]*$' "$ROOT/requirements.txt" || true
+    grep -viE '^[[:space:]]*(ddgs|browser-use|browser_use)[[:space:]]*$' "$ROOT/requirements.txt" || true
     echo
-    echo "python-kasa<0.14"
+    echo "paho-mqtt>=2.0"
     echo "ddgs"
     echo "browser-use>=1.0,<2"
   } >"$req"
@@ -412,7 +412,6 @@ install_python_deps() {
     "${PX[@]}" "$VENV/bin/python" -m pip install --disable-pip-version-check --upgrade pip setuptools wheel
   fi
 
-  "$VENV/bin/python" -m pip uninstall -y kasa >/dev/null 2>&1 || true
   pip_install -r "$req"
   rm -f "$req"
   ok "Python packages installed"
@@ -563,7 +562,7 @@ DESKTOP
 
 verify() {
   step "Verification"
-  local mods="fastapi socketio uvicorn dotenv aiohttp requests numpy cv2 mediapipe PIL mss psutil pyaudio build123d chess ddgs browser_use kasa vlc zeroconf playwright googleapiclient google_auth_oauthlib google.genai mutagen"
+  local mods="fastapi socketio uvicorn dotenv aiohttp requests numpy cv2 mediapipe PIL mss psutil pyaudio build123d chess ddgs browser_use paho.mqtt vlc zeroconf playwright googleapiclient google_auth_oauthlib google.genai mutagen"
   [ -n "${DISPLAY:-}" ] && mods="$mods pyautogui"
 
   local missing
