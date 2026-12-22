@@ -67,11 +67,17 @@ const CmdWindow = ({ socket, onClose }) => {
             setIsProcessing(false);
         });
 
+        socket.on('cmd_clear', () => {
+            setHistory([]);
+            setIsProcessing(false);
+        });
+
         socket.emit('get_cmd_status');
 
         return () => {
             socket.off('cmd_output');
             socket.off('cmd_error');
+            socket.off('cmd_clear');
         };
     }, [socket]);
 

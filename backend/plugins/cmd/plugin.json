@@ -2,7 +2,7 @@
     "id": "cmd",
     "name": "Terminal",
     "version": "1.0.0",
-    "description": "Runs Windows CMD commands on the host machine and returns the output.",
+    "description": "Runs shell commands (bash or Windows CMD) on the host machine and returns the output.",
     "author": "Scarlett",
     "frontend": [],
     "python_dependencies": [],

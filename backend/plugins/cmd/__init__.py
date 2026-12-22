@@ -1,18 +1,35 @@
 import asyncio
+import os
 from google.genai import types
 from plugins.base import tool, lazy_singleton
-from .plugin import CmdAgent
+from .plugin import CmdAgent, IS_WINDOWS
 
-# Process-wide singleton, owned entirely by this plugin. If server.py's own
-# terminal UI endpoints (autocomplete, current-dir display) need the same
-# CmdAgent, they import get_agent from here.
+# The model and the UI terminal each get their own agent, so a `cd` in one
+# never moves the other.
 get_agent = lazy_singleton(lambda: CmdAgent())
+get_ui_agent = lazy_singleton(lambda: CmdAgent())
+
+SHELL = "Windows CMD" if IS_WINDOWS else "bash"
+MAX_RESULT = 3000
+_tasks = set()  # strong references, so running tasks are not garbage collected
+
+
+def format_result(result):
+    if "error" in result:
+        text = f"Error: {result['error']}"
+    else:
+        text = result.get("output", "(no output)")
+        if result.get("exit_code"):
+            text = f"Command failed with exit code {result['exit_code']}.\n{text}"
+    if len(text) > MAX_RESULT:  # errors are usually at the end, so keep both ends
+        text = f"{text[:1000]}\n... (output truncated) ...\n{text[-2000:]}"
+    return text
 
 
 @tool(
     name="run_cmd",
     description=(
-        "Executes a windows CMD command on the host machine and returns the output. Use this to "
+        f"Executes a {SHELL} command on the host machine and returns the output. Use this to "
         "run scripts, check files, install packages, query system info, or perform any terminal operation."
     ),
     parameters={
@@ -20,11 +37,11 @@ get_agent = lazy_singleton(lambda: CmdAgent())
         "properties": {
             "command": {
                 "type": "STRING",
-                "description": "The shell command to execute (e.g. 'ls -la', 'python script.py', 'pip install numpy').",
+                "description": f"The {SHELL} command to execute.",
             },
             "working_dir": {
                 "type": "STRING",
-                "description": "Optional working directory to run the command in. Defaults to the current project directory.",
+                "description": "Optional working directory. Defaults to the last `cd`, else the current project directory.",
             },
         },
         "required": ["command"],
@@ -33,36 +50,36 @@ get_agent = lazy_singleton(lambda: CmdAgent())
 )
 async def run_cmd(ctx, fc):
     command = fc.args["command"]
-    print(f"[TOOL] run_cmd command='{command}'")
+    working_dir = fc.args.get("working_dir")
+    print(f"[TOOL] run_cmd command='{command}' working_dir={working_dir!r}")
 
-    # This tool sends its own function response asynchronously once the
-    # command finishes, so the dispatcher gets `None` back immediately and
-    # doesn't wait on it / doesn't send a second response.
-    session_ref = ctx.session
-    fc_id = fc.id
-    fc_name = fc.name
     agent = get_agent()
+    base = agent.current_dir
+    if not agent.changed_dir and getattr(ctx, "project_manager", None):
+        project = str(ctx.project_manager.get_current_project_path())
+        if os.path.isdir(project):
+            base = project
+    cwd = agent.resolve_dir(working_dir, base) if working_dir else base
+
+    # Sends its own function response when the command finishes.
+    session_ref = ctx.session
+    fc_id, fc_name = fc.id, fc.name
 
     async def _run_and_respond():
-        result_str = ""
         try:
-            result = await agent.execute_command(command)
-
+            result = await agent.execute_command(command, cwd=cwd)
             if result.get("clear"):
-                result_str = "Terminal cleared."
                 ctx.emit("cmd_clear")
-            elif "error" in result:
-                result_str = f"Error: {result['error']}"
-                ctx.emit("cmd_error", {"error": result["error"]})
+                result_str = "Terminal cleared."
             else:
-                result_str = result.get("output", "(no output)")
-                ctx.emit("cmd_output", {"output": result_str, "current_dir": result.get("current_dir"), "from_ai": True})
+                if "error" in result:
+                    ctx.emit("cmd_error", {"error": result["error"]})
+                else:
+                    ctx.emit("cmd_output", {"output": result["output"], "from_ai": True})
+                result_str = format_result(result)
         except Exception as e:
             result_str = f"run_cmd failed: {e}"
             print(f"[TOOL] run_cmd error: {e}")
-
-        if len(result_str) > 3000:
-            result_str = result_str[:3000] + "\n... (output truncated)"
 
         try:
             await session_ref.send_tool_response(
@@ -71,5 +88,7 @@ async def run_cmd(ctx, fc):
         except Exception as e:
             print(f"[TOOL] run_cmd tool response failed: {e}")
 
-    asyncio.create_task(_run_and_respond())
+    task = asyncio.create_task(_run_and_respond())
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
     return None

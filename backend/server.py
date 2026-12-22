@@ -35,7 +35,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import Scarlett
 from authenticator import FaceAuthenticator
 from plugins.smarthome import bus as device_bus
-from plugins.cmd import get_agent as get_cmd_agent
+from plugins.cmd import get_ui_agent as get_cmd_agent
 from plugins.printer import get_agent as get_printer_agent
 
 from core.event_dispatcher import EventDispatcher
@@ -44,16 +44,23 @@ from integrations.telegram_bot.bot import TelegramBot
 from integrations.telegram_bot.events import register_telegram_events
 
 # Create a Socket.IO server
-sio = socketio.AsyncServer(async_mode='asgi', cors_allowed_origins='*')
+# Only our own frontend may connect. With "*", any web page open in a browser
+# could reach this local server and run commands through `execute_cmd`.
+ALLOWED_ORIGINS = [
+    "http://localhost:5173", "http://127.0.0.1:5173",  # Vite dev server
+    "http://localhost:8000", "http://127.0.0.1:8000",  # pages served by us
+    "file://",                                          # packaged Electron
+] + [o.strip() for o in os.getenv("SCARLETT_ALLOWED_ORIGINS", "").split(",") if o.strip()]
+sio = socketio.AsyncServer(async_mode='asgi', cors_allowed_origins=ALLOWED_ORIGINS)
 app = FastAPI()
 
 # The renderer runs on http://localhost:5173 (Vite) while this server is on
 # :8000, so its REST calls (settings, plugin manager, memory browser) are
-# cross-origin. Socket.IO already allows any origin; mirror that for HTTP.
+# cross-origin. Use the same allow-list as Socket.IO.
 from fastapi.middleware.cors import CORSMiddleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
