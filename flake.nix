@@ -91,6 +91,7 @@
               echo "==> creating pip venv on top of the nix python (first run only)"
               ${py}/bin/python -m venv --system-site-packages "$VENV"
             fi
+            echo "${pythonEnv}/${py.sitePackages}" > "$VENV/${py.sitePackages}/nix-env.pth"
             source "$VENV/bin/activate"
 
             pip install --disable-pip-version-check -q -r ${pipOnlyRequirements}
