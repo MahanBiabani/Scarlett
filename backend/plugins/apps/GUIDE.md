@@ -8,3 +8,12 @@ Tool: `open_application(app_name)`.
 - "Launched X." means the app was started; it does not confirm that a window appeared.
 - Only apps in the Linux application menu or the Windows Start menu can be found.
   Terminal apps are not supported.
+
+## Windows (Windows OS and Hyprland only)
+
+Tools: `list_windows()`, `control_window(window_id, action, workspace)`, `close_window(window_id)`.
+
+- Always call `list_windows` first. Ids change, so never guess or reuse old ones.
+- If several windows match what the user said, ask which one.
+- `fullscreen` toggles. On Windows it means maximize.
+- `minimize` works only on Windows. `move_to_workspace` works only on Hyprland.
