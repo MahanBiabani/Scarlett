@@ -28,6 +28,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from google.genai import types
 from PIL import Image
 
 from plugins.base import tool
@@ -35,6 +36,9 @@ from plugins.base import tool
 _MAX_TEXT_CHARS = 6000
 _MAX_IMAGE_EDGE = 1280
 _CAPTURE_TIMEOUT = 40
+# The Live API takes realtime video in asynchronously and does not acknowledge
+# it, so give a frame this long to arrive before the tool result is returned.
+_FRAME_SETTLE_SECONDS = 1.5
 
 # A frame counts as blank when almost none of its pixels are above this
 # luminance (catches an all-black X11 root, including one with a cursor).
@@ -191,15 +195,14 @@ async def _capture_and_show(ctx):
     path = directory / f"shot_{time.strftime('%Y%m%d_%H%M%S')}.png"
     await asyncio.to_thread(image.save, path, "PNG")
 
-    payload = {"mime_type": "image/jpeg", "data": _as_jpeg_b64(image)}
-    # Also keep it as the next VAD frame, in case the queue is full.
-    ctx._latest_image_payload = payload
-    queue = getattr(ctx, "out_queue", None)
-    if queue is not None:
-        try:
-            queue.put_nowait(payload)
-        except asyncio.QueueFull:
-            pass
+    # Sent straight to the session, not through out_queue: the queue is shared
+    # with mic audio, so the tool result could overtake the image (or the image
+    # was dropped when the queue was full).
+    if ctx.session is None:
+        raise RuntimeError("there is no live session to show the image to")
+    data = base64.b64decode(_as_jpeg_b64(image))
+    await ctx.session.send_realtime_input(video=types.Blob(data=data, mime_type="image/jpeg"))
+    await asyncio.sleep(_FRAME_SETTLE_SECONDS)
 
     return image, path
 
@@ -223,7 +226,9 @@ async def take_screenshot(ctx, fc):
     width, height = image.size
     return (
         f"Screenshot captured ({width}x{height}) and sent to you as an image. "
-        f"Saved in the project at '{path.name}' under screenshots/."
+        f"Saved in the project at '{path.name}' under screenshots/. "
+        "Describe only what is visible in this newest image, not earlier screenshots "
+        "or memory. If you cannot see it, say so instead of guessing."
     )
 
 

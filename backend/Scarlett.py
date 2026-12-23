@@ -56,6 +56,11 @@ config = types.LiveConnectConfig(
     # We switch these from [] to {} to enable them with default settings
     output_audio_transcription={}, 
     input_audio_transcription={},
+    # Without this, a frame sent while nobody is speaking (a screenshot taken
+    # by a tool) may be left out of the model's turn.
+    realtime_input_config=types.RealtimeInputConfig(
+        turn_coverage="TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO"
+    ),
     system_instruction = (f"""
     IDENTITY
     You are Scarlett (Smart Conversational Assistant for Real-time Learning, Execution & Task Tracking),
