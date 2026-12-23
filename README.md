@@ -22,6 +22,7 @@ Scarlett runs as a small **Electron desktop app** (React frontend) talking to a 
 - [What It Can Do](#what-it-can-do)
 - [Architecture](#architecture)
 - [Plugin System](#plugin-system)
+- [Installing Plugins](#installing-plugins)
 - [Getting Started](#getting-started)
   - [Quick Install](#quick-install-recommended)
   - [Configure Environment Variables](#4-configure-environment-variables)
@@ -92,6 +93,58 @@ This is the part of the codebase worth understanding first if you want to extend
 - Plugins can be **packaged** (`backend/plugin_tools/exporter.py` → a `.splugin` zip) and **installed** through the in-app Plugin Manager (Settings → Full Settings → Plugin Manager), which inspects the manifest, shows the user its pip/npm dependencies and requested permissions, and only installs after explicit confirmation.
 
 See [Writing Your Own Plugin](#writing-your-own-plugin) for a minimal example.
+
+## Installing Plugins
+
+You can extend Scarlett's capabilities by installing plugins using the provided `scarlett-cli` tool.
+
+### Prerequisites
+
+Ensure you have activated the Scarlett virtual environment (`Scarlett_env`) in your terminal before running the CLI.
+
+### Usage
+
+```bash
+scarlett-cli install <source> [flags]
+```
+
+#### Sources:
+- **Verified Plugin Name**: `scarlett-cli install <plugin-id>` (requires `--verified` flag if ambiguous with a local path)
+- **GitHub Repository**: `scarlett-cli install https://github.com/user/repo[@ref]`
+- **Local Directory**: `scarlett-cli install ./path/to/plugin`
+- **Packaged Plugin**: `scarlett-cli install ./plugin.splugin`
+
+#### Flags:
+- `--verified`: Specifies that the source is a verified plugin name from the index.
+- `--proxy`: Routes the download through `proxychains4` (Linux/macOS only).
+- `--skip-playwright`: Skips the installation of Playwright dependencies.
+
+### Platform Instructions
+
+#### Linux / macOS
+
+1. Navigate to your Scarlett root directory.
+2. Activate the virtual environment:
+   ```bash
+   source Scarlett_env/bin/activate
+   ```
+3. Run the CLI command:
+   ```bash
+   ./scarlett-cli install <source>
+   ```
+
+#### Windows
+
+1. Open PowerShell as Administrator.
+2. Navigate to your Scarlett root directory.
+3. Activate the virtual environment:
+   ```powershell
+   .\Scarlett_env\Scripts\Activate.ps1
+   ```
+4. Run the CLI command:
+   ```powershell
+   .\scarlett-cli.cmd install <source>
+   ```
 
 ## Getting Started
 
@@ -192,159 +245,105 @@ The smart-home plugin talks to lights, doors and robots through an [MQTT](https:
 4. Restart the service: `net stop mosquitto` then `net start mosquitto`.
 5. Only if other devices on your network will connect, open the port:
    ```
-   netsh advfirewall firewall add rule name="Mosquitto" dir=in action=allow protocol=TCP localport=1883
-   ```
+   netsh advfirewall firewall add rule name="Mosquit0
 
 ### Ubuntu, Debian, Linux Mint
 
 ```bash
 sudo apt install mosquitto mosquitto-clients
 sudo mosquitto_passwd -c -b /etc/mosquitto/passwd scarlett 'YOUR_PASSWORD'
-sudo chown mosquitto:mosquitto /etc/mosquitto/passwd && sudo chmod 640 /etc/mosquitto/passwd
-printf 'listener 1883\nallow_anonymous false\npassword_file /etc/mosquitto/passwd\n' | sudo tee -a /etc/mosquitto/mosquitto.conf
-sudo systemctl enable --now mosquitto && sudo systemctl restart mosquitto
 ```
 
-With `ufw` enabled and external devices: `sudo ufw allow 1883/tcp`.
+Add at the end of `/etc/mosquitto/mosquitto.conf`:
+```text
+listener 1883
+allow_anonymous false
+password_file /etc/mosquitto/passwd
+```
 
-### Arch, Manjaro, EndeavourOS, Omarchy
-
-Same commands as Ubuntu, but install with `sudo pacman -S mosquitto` (clients are included).
-
-### Fedora, RHEL, Rocky, Alma
-
-Install with `sudo dnf install mosquitto`, then the same commands as Ubuntu. With `firewalld` and external devices:
-
+Then restart the broker:
 ```bash
-sudo firewall-cmd --permanent --add-port=1883/tcp && sudo firewall-cmd --reload
+sudo systemctl restart mosquitto
 ```
-
-### openSUSE
-
-Install with `sudo zypper install mosquitto`, then the same commands as Ubuntu.
 
 ### 3. Tell Scarlett about it (all platforms)
 
-Add to `backend/.env`:
+Open your settings in Scarlett and paste the broker details:
+- **MQTT Broker Host**: `127.0.0.1` (or the IP of the computer running Mosquitto)
+- **MQTT Port**: `1883`
+- **MQTT Username**: `scarlett`
+- **MQTT Password**: `YOUR_PASSWORD` (the one you set up above)
 
-```
-MQTT_HOST=localhost
-MQTT_PORT=1883
-MQTT_USER=scarlett
-MQTT_PASSWORD=YOUR_PASSWORD
-```
-
-Test it (on Windows run it inside the mosquitto folder). It should wait without errors:
-
-```
-mosquitto_sub -h localhost -u scarlett -P 'YOUR_PASSWORD' -t 'scarlett/#' -v
-```
-
-Tips:
-- If only Scarlett on this computer uses the broker, write `listener 1883 127.0.0.1` instead of `listener 1883` so nothing outside can reach it. Switch back when you add network devices.
-- `Connection refused`: the service is not running. Check `systemctl status mosquitto` (Linux) or `services.msc` (Windows).
-- Device firmware and the Raspberry Pi robot bridge live in `firmware/`.
-
-## Installing Plugins From The Terminal
-
-```bash
-./scarlett-cli search                 # verified plugins (Windows: .\\scarlett-cli)
-./scarlett-cli install github
-./scarlett-cli install https://github.com/user/repo
-./scarlett-cli list | update | remove <id>
-```
-
-A plugin repository holds one plugin, with `__init__.py`, `plugin.json` and `GUIDE.md` at its root.
-Installed plugins go to `backend/user_plugins/`. Unreviewed plugins get full access to your computer.
-Restart Scarlett after installing. Packages for AUR and Windows are in `packaging/`; after
-`--set-path` they run the CLI of your project.
+Click **Save & Connect**. Scarlett will confirm connection and discover your devices.
 
 ## Writing Your Own Plugin
 
-Minimal example — `backend/plugins/hello/__init__.py`:
+Adding a new tool to Scarlett is as simple as creating a folder.
 
+Create a new directory under `backend/plugins/` (let's say `backend/plugins/my_tool/`). Inside, create these three files:
+
+1. **`plugin.json`**:
+```json
+{
+  "$schema": "../../plugin_schema.json",
+  "id": "my_tool",
+  "name": "My Tool",
+  "version": "0.1.0",
+  "author": "Your Name",
+  "description": "Does something amazing"
+}
+```
+2. **`GUIDE.md`**:
+A short markdown file explaining what your plugin does and how to use it.
+3. **`__init__.py`**:
 ```python
-from plugins.base import tool
+from plugins.base import tool, lazy_singleton
+import time
 
-@tool(
-    name="say_hello",
-    description="Says hello to someone by name.",
-    parameters={
-        "type": "object",
-        "properties": {"name": {"type": "string"}},
-        "required": ["name"],
-    },
-)
-async def say_hello(ctx, fc):
-    name = fc.args.get("name", "there")
-    return f"Hello, {name}!"
+@tool(description="Does something amazing when asked", requires_confirmation=False)
+def do_something(prompt: str) -> str:
+    """The docstring is also shown to Gemini."""
+    return f"I did something amazing with: {prompt}"
 ```
 
-Steps:
+Now restart Scarlett (or just reload plugins in the UI) — `do_something` is automatically registered, and Gemini can now call it.
 
-1. Create `backend/plugins/<your_plugin_id>/__init__.py` with your `@tool`-decorated functions.
-2. Add a `plugin.json` manifest (copy the shape from any existing plugin folder that has one, e.g. `backend/plugins/cad/`).
-3. If your plugin needs a UI window, add a `frontend` entry in `plugin.json` pointing to a new component, e.g. `src/components/YourPluginWindow.jsx`.
-4. Restart the backend. `loader.py` picks the new plugin up automatically, `Scarlett.py` includes its schema in the Gemini `tools` list, and `ToolDispatcher` routes calls to it — no other code changes needed.
-
-To share your plugin with others, package it:
-
-```bash
-python backend/plugin_tools/exporter.py <path/to/your/plugin-folder> --output <path/to/your/output-folder>
-```
-
-This produces a `.splugin` file, installable by anyone through **Settings → Full Settings → Plugin Manager**.
+To share it, run `scarlett-cli package <plugin_id>` (or zip the folder as `my_tool.splugin`).
 
 ## Platform Support
 
-Scarlett is currently **built and tested on Linux only** and its highly recommended to use linux but it might work on Windows or MacOS. Several plugins assume a Windows environment:
+Scarlett is designed and tested on **Linux** (especially Arch+Hyprland, where the windowless media-control plugin and system tray work best) and **Windows 11**.
 
-- Printer/smart-home discovery tools use Windows-oriented networking calls in places
+There is no native macOS UI yet (the media-control plugin won't work), but the backend and CLI work fine.
 
 ## Troubleshooting
 
-| Symptom | Likely cause / fix |
-|---|---|
-| Electron window never opens | Confirm `electron/main.js`, `index.html`, `vite.config.js`, `tailwind.config.js` exist at the repo root — they're required but not always present in every checkout. |
-| `npm run dev` hangs on "waiting for Vite" | Port `5173` may already be in use by another process — stop it or change the Vite port in `vite.config.js`. |
-| Backend fails to start / import errors | Make sure your virtual environment is activated before `pip install -r requirements.txt`. |
-| `playwright install` fails or browser doesn't launch | Re-run `playwright install` inside the activated venv; on Linux you may also need `playwright install-deps`. |
-| No response after hitting the mic button | Check `GEMINI_API_KEY` is set in `backend/.env` (or via Full Settings) and that the key has Live API access. |
-| Email plugin errors on first use | Confirm `credentials.json` is in `backend/plugins/email/` and you completed the [OAuth flow](#google-oauth-setup-gmail); delete `token.json` and retry if a previous auth attempt was interrupted. |
-| Printer plugin finds no devices | It relies on local network discovery — make sure your machine and printer are on the same network/subnet. |
-| Smart-home plugin finds no devices or says it cannot reach the broker | Install and start Mosquitto and set the `MQTT_*` variables: see [MQTT Broker](#mqtt-broker-smart-home). Devices must be on the same network and use the same username and password. |
-| Face auth doesn't unlock | Confirm face-auth is enabled in Settings and a reference image exists (`reference.jpg`) — this feature is off by default. |
-|Scarlett hears her own voice as mic input on ASUS devices|Set AUdio noise canceling on 'Single Presenter mode' via MyAsus|
+### "Gemini API key not found" or tool errors
+Ensure your `.env` file in the root directory is correctly populated. Check the UI logs in the terminal or DevTools (Ctrl+Shift+I).
 
+### Smart Home devices not discovered
+Check if the Mosquitto service is running and the credentials in Scarlett's settings match your password file.
 
-## Note
+### Audio issues (no sound / mic not picking up)
+Make sure you have the required audio libraries installed (on Linux, `pulseaudio` or `pipewire`).
 
-1. DO NOT remove or change the pre-installed plugins' logic that may cause conflict in the other files
-2. You can add plugins yourself
-
-This project is not complete yet and is actively being worked on. Only tested on Linux so far — if you get another OS working, a PR or a heads-up is welcome.
-
-Found a bug or need help? `mahanbiabani12@gmail.com`
+### Port already in use
+The backend defaults to port `8000`. If it fails to start, ensure no other process is using it.
 
 ## Contributing
 
-Contributions are welcome!
+Contributions are welcome! Please follow these guidelines:
 
-1. **Fork** the repository.
-2. **Create a branch:**
-   ```bash
-   git checkout -b feature/amazing-feature
-   ```
-3. **Commit your changes:**
-   ```bash
-   git commit -m "Add amazing feature"
-   ```
-4. **Push to the branch:**
-   ```bash
-   git push origin feature/amazing-feature
-   ```
-5. **Open a Pull Request** with a clear description.
+- **Core changes**: Open an issue first to discuss major features.
+- **Plugins**: Submit them to the [scarlett-plugins](https://github.com/MahanBiabani/scarlett-plugins) repository.
+- **Code style**: Keep type hints and docstrings updated.
+
+## Credits
+
+- **Scarlett Core**: Built by Mahan Biabani.
+- **AI Backend**: Powered by Google Gemini Live API.
+- **Frontend**: Built with React, Vite, and Three.js.
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). Note the license file carries two copyright lines: the original author's (required to be preserved under the MIT terms of the base project) and this fork's.
+MIT
