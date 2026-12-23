@@ -222,7 +222,7 @@ npm start       # production Electron start
 
 ## Window Control on GNOME
 
-Scarlett can list, focus, fullscreen, minimize, move and close windows on Windows, Hyprland, KDE Plasma and GNOME. GNOME (45–51) is the only one that needs setup: it gives outside programs no window API, so a small bundled Shell extension provides one. Do this once, from the Scarlett folder:
+Scarlett can list, focus, fullscreen, minimize, move and close windows, and also click, scroll and type on screen, on Windows, Hyprland, KDE Plasma and GNOME. GNOME (45–51) is the only one that needs setup: it gives outside programs neither a window API nor a Wayland input protocol, so a small bundled Shell extension provides both from inside GNOME Shell. Do this once, from the Scarlett folder:
 
 1. Copy the extension into your user extensions folder:
 
@@ -246,4 +246,4 @@ Scarlett can list, focus, fullscreen, minimize, move and close windows on Window
 
 If `gnome-extensions info scarlett-windows@scarlett` reports an error or "out of date", your GNOME version may not be supported yet. After updating Scarlett, copy the extension again and log out and in.
 
-> While the extension is enabled, any program on your session bus can read window titles and control windows. To turn it off: `gnome-extensions disable scarlett-windows@scarlett`
+> While the extension is enabled, any program on your session bus can read window titles, control windows, and inject mouse and keyboard input. To turn it off: `gnome-extensions disable scarlett-windows@scarlett`

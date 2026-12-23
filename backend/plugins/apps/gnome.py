@@ -39,3 +39,15 @@ def action(window_id, name, workspace):
     error = _call("Action", "sss", (window_id, name, workspace))
     if error:
         raise WindowError(error)
+
+
+def input_op(op, x, y, extra):
+    """Click, scroll or type through the extension's virtual input devices.
+
+    `extra` is a JSON blob (button/clicks, dx/dy or text) so one method
+    serves all input ops. Raises WindowError with the extension's message
+    on failure.
+    """
+    error = _call("Input", "sddss", (op, float(x), float(y), extra))
+    if error:
+        raise WindowError(error)

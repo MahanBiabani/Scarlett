@@ -32,3 +32,31 @@ gnome-extensions enable scarlett-windows@scarlett
 
 While it is enabled, any program on your session bus can list and control windows.
 KDE Plasma needs no setup.
+
+## Clicking, scrolling and typing (Windows OS, Hyprland, GNOME and KDE Plasma)
+
+Tools: `click_screen(x, y, button, double)`, `scroll_screen(direction, amount, x, y)`, `type_text(text)`.
+
+- These tools act on what `take_screenshot` shows you. Always take a screenshot immediately
+  before clicking, and another one after, to verify what happened.
+- `x`, `y` are pixels in the last screenshot image. If that image was downscaled for you,
+  the tools rescale automatically - do not scale coordinates yourself.
+- `type_text` types into the window that has keyboard focus. Focus it first with
+  `control_window(window_id, "focus")`. For shortcuts use the keyboard plugin's
+  `press_key_on_keyboard`, not `type_text`.
+- `scroll_screen` scrolls whatever is under the cursor; give `x`, `y` (same screenshot
+  coordinates) to move the cursor onto the right element first.
+- After clicking, typing or scrolling, the screen may have changed - re-read it before
+  acting further.
+
+### Setup per desktop
+
+- Windows: nothing to install.
+- GNOME: the same bundled Shell extension also provides clicking, scrolling and typing -
+  no extra tools needed. Text that no keyboard layout can produce (Persian, CJK, emoji) is
+  typed by copying it to the clipboard and pasting it, which overwrites the clipboard.
+- Hyprland: install `wlrctl` for clicks and scrolling; typing uses `wtype` or `wlrctl`.
+  Moving the cursor uses `hyprctl`, which is always present.
+- KDE Plasma: install `ydotool` and start `ydotoold` (click, move, typing), or `dotool`
+  (also for scrolling). KWin offers no input API to scripts, so these tools are required.
+- X11 sessions fall back to pyautogui / xdotool automatically.
