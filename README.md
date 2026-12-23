@@ -27,6 +27,7 @@ Scarlett runs as a small **Electron desktop app** (React frontend) talking to a 
   - [Quick Install](#quick-install-recommended)
   - [Configure Environment Variables](#4-configure-environment-variables)
   - [Run It](#5-run-it)
+- [Window Control on GNOME](#window-control-on-gnome)
 - [MQTT Broker (Smart Home)](#mqtt-broker-smart-home)
 - [Writing Your Own Plugin](#writing-your-own-plugin)
 - [Platform Support](#platform-support)
@@ -217,3 +218,32 @@ Other useful scripts:
 ```bash
 npm run build   # production Vite build
 npm start       # production Electron start
+```
+
+## Window Control on GNOME
+
+Scarlett can list, focus, fullscreen, minimize, move and close windows on Windows, Hyprland, KDE Plasma and GNOME. GNOME (45–51) is the only one that needs setup: it gives outside programs no window API, so a small bundled Shell extension provides one. Do this once, from the Scarlett folder:
+
+1. Copy the extension into your user extensions folder:
+
+   ```bash
+   mkdir -p ~/.local/share/gnome-shell/extensions
+   cp -r backend/plugins/apps/gnome-extension/scarlett-windows@scarlett ~/.local/share/gnome-shell/extensions/
+   ```
+
+2. Log out and log in again so GNOME Shell finds it.
+3. Enable it:
+
+   ```bash
+   gnome-extensions enable scarlett-windows@scarlett
+   ```
+
+4. Check that it responds. This should print a list of your open windows:
+
+   ```bash
+   gdbus call --session --dest org.gnome.Shell --object-path /org/scarlett/WindowControl --method org.scarlett.WindowControl.List
+   ```
+
+If `gnome-extensions info scarlett-windows@scarlett` reports an error or "out of date", your GNOME version may not be supported yet. After updating Scarlett, copy the extension again and log out and in.
+
+> While the extension is enabled, any program on your session bus can read window titles and control windows. To turn it off: `gnome-extensions disable scarlett-windows@scarlett`

@@ -22,6 +22,7 @@
           requests
           aiohttp
           psutil
+          jeepney
           numpy
           mutagen
           zeroconf

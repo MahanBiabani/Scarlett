@@ -9,6 +9,7 @@ mutagen
 opencv-python
 playwright
 psutil
+jeepney; sys_platform == "linux"
 pyaudio
 pyautogui
 pydantic

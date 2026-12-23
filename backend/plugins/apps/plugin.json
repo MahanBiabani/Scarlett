@@ -1,11 +1,11 @@
 {
     "id": "apps",
     "name": "Applications",
-    "version": "1.1.0",
-    "description": "Opens applications, and lists, focuses, fullscreens, moves and closes windows (Windows and Hyprland).",
+    "version": "1.2.0",
+    "description": "Opens applications, and lists, focuses, fullscreens, moves and closes windows (Windows, Hyprland, GNOME and KDE Plasma).",
     "author": "Scarlett",
     "frontend": [],
-    "python_dependencies": [],
+    "python_dependencies": ["jeepney"],
     "npm_dependencies": {},
     "permissions": [
         "system_control"

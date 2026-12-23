@@ -1,4 +1,4 @@
-"""List and control open windows on Windows and Hyprland."""
+"""List and control open windows on Windows, Hyprland, GNOME and KDE Plasma."""
 import asyncio
 import json
 import os
@@ -7,19 +7,18 @@ import shutil
 import subprocess
 import sys
 
+from . import gnome, kde
+from .errors import WindowError
+
 IS_WINDOWS = sys.platform == "win32"
 WORKSPACE_RE = re.compile(r"[A-Za-z0-9_:+\-]+")
-
-
-class WindowError(Exception):
-    pass
 
 
 # ---------------------------------------------------------------- Hyprland
 
 def _hyprctl(*args):
-    if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or not shutil.which("hyprctl"):
-        raise WindowError("Window control is only supported on Windows and Hyprland.")
+    if not shutil.which("hyprctl"):
+        raise WindowError("hyprctl was not found.")
     result = subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=5)
     return result.stdout.strip()
 
@@ -151,8 +150,28 @@ def _win_action(window_id, action, workspace):
 
 # ---------------------------------------------------------------- public API
 
+def _backend():
+    """Which window system this session runs: windows, hyprland, gnome or kde."""
+    if IS_WINDOWS:
+        return "windows"
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return "hyprland"
+    desktops = os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
+    if "GNOME" in desktops:
+        return "gnome"
+    if "KDE" in desktops:
+        return "kde"
+    raise WindowError(
+        "Window control is only supported on Windows, Hyprland, GNOME and KDE Plasma.")
+
+
 def _list():
-    return _win_list() if IS_WINDOWS else _hypr_list()
+    backend = _backend()
+    if backend == "gnome":
+        return gnome.list_windows()
+    if backend == "kde":
+        return kde.list_windows()
+    return _win_list() if backend == "windows" else _hypr_list()
 
 
 def _find(window_id):
@@ -165,10 +184,13 @@ def _find(window_id):
 def _control(window_id, action, workspace=""):
     if action == "move_to_workspace" and not WORKSPACE_RE.fullmatch(workspace):
         raise WindowError("Give a valid workspace, e.g. '3'.")
-    if action == "minimize" and not IS_WINDOWS:
+    backend = _backend()
+    if action == "minimize" and backend == "hyprland":
         raise WindowError("Hyprland has no minimize.")
     window = _find(window_id)
-    (_win_action if IS_WINDOWS else _hypr_action)(window_id, action, workspace)
+    handler = {"windows": _win_action, "hyprland": _hypr_action,
+               "gnome": gnome.action, "kde": kde.action}[backend]
+    handler(window_id, action, workspace)
     return window
 
 
@@ -177,7 +199,7 @@ async def _run(func, *args):
         return await asyncio.to_thread(func, *args)
     except WindowError:
         raise
-    except (OSError, subprocess.SubprocessError, ValueError) as e:
+    except (OSError, KeyError, subprocess.SubprocessError, ValueError) as e:
         raise WindowError(str(e)) from e
 
 
