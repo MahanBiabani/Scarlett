@@ -1,3 +1,9 @@
+<p align="center">
+  <a href="YOUR_DISCORD_INVITE_LINK">
+    <img src="https://img.shields.io/badge/Discord-Join%20Our%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join our Discord"/>
+  </a>
+</p>
+
 # Scarlett
 
 **S**mart **C**onversational **A**ssistant for **R**eal-time **L**earning, **E**xecution & **T**ask **T**racking
