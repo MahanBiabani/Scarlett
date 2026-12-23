@@ -1,0 +1,23 @@
+name: windows-fresh
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  remote-install:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      GEMINI_API_KEY: ci-dummy-key
+    steps:
+      - name: Install the way a user would
+        shell: powershell
+        run: |
+          irm https://raw.githubusercontent.com/MahanBiabani/Scarlett/main/install.ps1 | iex
+
+      - name: Check result
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:USERPROFILE 'Projects\Scarlett'
+          if (-not (Test-Path "$root\Start-Scarlett.cmd")) { throw 'Launcher missing' }

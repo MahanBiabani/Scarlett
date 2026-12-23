@@ -1,23 +1,84 @@
-name: windows-fresh
-on: workflow_dispatch
+name: windows
+on: [push, pull_request, workflow_dispatch]
 
 permissions:
   contents: read
 
 jobs:
-  remote-install:
+  install:
     runs-on: windows-latest
     timeout-minutes: 60
     env:
+      # Dummy value so the installer never stops at the API key prompt
       GEMINI_API_KEY: ci-dummy-key
     steps:
-      - name: Install the way a user would
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+
+      # python-vlc needs libvlc.dll, and --skip-system means the installer won't add it
+      - name: Install VLC
+        run: choco install vlc -y --no-progress
+
+      # Windows PowerShell 5.1, which is what most users run
+      - name: Run install.ps1
         shell: powershell
         run: |
-          irm https://raw.githubusercontent.com/MahanBiabani/Scarlett/main/install.ps1 | iex
+          $env:PYTHON = (Get-Command python).Source
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 --skip-system
 
-      - name: Check result
+      # The installer only warns on failed imports, so fail the job here
+      - name: Check Python imports
         shell: pwsh
         run: |
-          $root = Join-Path $env:USERPROFILE 'Projects\Scarlett'
-          if (-not (Test-Path "$root\Start-Scarlett.cmd")) { throw 'Launcher missing' }
+          $code = @'
+          import importlib, sys, traceback
+          mods = """fastapi socketio uvicorn dotenv aiohttp requests numpy cv2 mediapipe PIL mss
+          psutil pyaudio build123d chess ddgs browser_use paho.mqtt vlc zeroconf playwright
+          googleapiclient google_auth_oauthlib google.genai mutagen pyautogui pycaw aiogram""".split()
+          bad = []
+          for name in mods:
+              try:
+                  importlib.import_module(name)
+              except Exception:
+                  traceback.print_exc()
+                  bad.append(name)
+          sys.exit("Failed imports: " + ", ".join(bad) if bad else 0)
+          '@
+          $code | .\Scarlett_env\Scripts\python.exe -
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Check installer output
+        shell: pwsh
+        run: |
+          $required = 'backend\.env', 'Start-Scarlett.cmd', 'node_modules\electron\path.txt'
+          $missing = $required | Where-Object { -not (Test-Path $_) }
+          if ($missing) { Write-Error "Missing: $($missing -join ', ')"; exit 1 }
+          if (-not (Select-String -Path backend\.env -Pattern '^OS=Windows' -Quiet)) {
+            Write-Error 'backend\.env does not contain OS=Windows'; exit 1
+          }
+
+      - name: Compile backend
+        run: .\Scarlett_env\Scripts\python.exe -m compileall -q backend
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Run install.ps1 a second time
+        shell: powershell
+        run: |
+          $env:PYTHON = (Get-Command python).Source
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 --skip-system --skip-playwright
+
+      # Warning only for now: a dirty tree makes the installer skip "git pull"
+      - name: Report untracked files
+        shell: pwsh
+        run: |
+          $dirty = git status --porcelain
+          if ($dirty) { Write-Output "::warning::Working tree is dirty after install: $($dirty -join '; ')" }
