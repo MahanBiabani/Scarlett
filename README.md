@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="YOUR_DISCORD_INVITE_LINK">
+  <a href="https://discord.com/api/webhooks/1585182760635727983/XamfVObWeyj4OzanQ0_OpYHbTtHgvJcjAAtz8NmmxQ9g-hL3mUZzYchQBbzWgDFJFzST">
     <img src="https://img.shields.io/badge/Discord-Join%20Our%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join our Discord"/>
   </a>
 </p>
