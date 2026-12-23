@@ -154,8 +154,9 @@
                 <p id="plugin_confirm_desc" class="text-xs text-gray-400 mb-3"></p>
 
                 <div id="plugin_already_installed_warning" class="hidden mb-3 text-xs text-yellow-400 bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-2">
-                    ⚠ This plugin is already installed. Installing again will overwrite it.
                 </div>
+
+                <div id="plugin_name_warning" class="hidden mb-3 text-xs text-yellow-400 bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-2"></div>
 
                 <div class="grid grid-cols-1 gap-2 text-xs mb-3">
                     <div>
@@ -398,7 +399,10 @@
             setTimeout(() => msg.classList.add('hidden'), 6000);
         });
 
+        let stagedOverwrite = false;
+
         function resetPluginConfirmPanel() {
+            stagedOverwrite = false;
             stagedPluginToken = null;
             document.getElementById('plugin_confirm_panel').classList.add('hidden');
             document.getElementById('plugin_install_progress').classList.add('hidden');
@@ -423,7 +427,22 @@
 
             document.getElementById('plugin_confirm_title').textContent = `${m.name} v${m.version}`;
             document.getElementById('plugin_confirm_desc').textContent = m.description || '';
-            document.getElementById('plugin_already_installed_warning').classList.toggle('hidden', !info.already_installed);
+            const old = info.installed;
+            stagedOverwrite = Boolean(old);
+            const warning = document.getElementById('plugin_already_installed_warning');
+            warning.classList.toggle('hidden', !old);
+            warning.textContent = old
+                ? `⚠ The id "${m.id}" is already used by ${old.builtin ? 'the built-in plugin' : 'the installed plugin'} `
+                  + `"${old.name}" v${old.version}. Override it with "${m.name}" v${m.version}?`
+                : '';
+            const nameWarning = document.getElementById('plugin_name_warning');
+            const sameName = info.name_conflicts || [];
+            nameWarning.classList.toggle('hidden', !sameName.length);
+            nameWarning.textContent = sameName.length
+                ? `⚠ Another plugin has the same name (id: ${sameName.join(', ')}). Both will stay installed.`
+                : '';
+            document.getElementById('plugin_confirm_install_btn').textContent = old ? 'Yes, Override' : 'Confirm & Install';
+            document.getElementById('plugin_cancel_btn').textContent = old ? 'No, Keep Current' : 'Cancel';
             document.getElementById('plugin_py_deps').textContent =
                 (info.python_dependencies && info.python_dependencies.length) ? info.python_dependencies.join(', ') : 'none';
             document.getElementById('plugin_npm_deps').textContent =
@@ -467,12 +486,10 @@
             btn.disabled = true;
             document.getElementById('plugin_install_progress').classList.remove('hidden');
 
-            const overwrite = !document.getElementById('plugin_already_installed_warning').classList.contains('hidden');
-
             const res = await fetch('/api/plugins/install', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ token: stagedPluginToken, overwrite })
+                body: JSON.stringify({ token: stagedPluginToken, overwrite: stagedOverwrite })
             });
             const result = await res.json();
 

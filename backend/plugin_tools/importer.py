@@ -20,6 +20,7 @@ Usage from the command line:
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -29,18 +30,34 @@ from pathlib import Path
 import platform
 
 try:
-    from .registry_sync import add_plugin_entry, remove_plugin_entry, regenerate_registry
+    from .registry_sync import add_plugin_entry, remove_plugin_entry, regenerate_registry, load_manifest, save_manifest
 except ImportError:
     # Running as a standalone script (python backend/plugin_tools/importer.py)
     # rather than as part of a package - fall back to a path-based import.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from registry_sync import add_plugin_entry, remove_plugin_entry, regenerate_registry
+    from registry_sync import add_plugin_entry, remove_plugin_entry, regenerate_registry, load_manifest, save_manifest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 PLUGINS_DIR = REPO_ROOT / "backend" / "plugins"
 COMPONENTS_DIR = REPO_ROOT / "src" / "components"
 
 REQUIRED_MANIFEST_FIELDS = ("id", "name", "version")
+
+# Same rules as scarlett-plugins/scripts/build.py. They must be enforced here
+# too: a .splugin can come from anywhere, not only from that repository.
+ID_RE = re.compile(r"[a-z][a-z0-9_]{1,39}")
+IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+FRONTEND_FILE_RE = re.compile(r"[A-Za-z0-9_-]+\.jsx")
+PYTHON_DEP_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(\[[A-Za-z0-9,_-]+\])?([<>=!~]=?[0-9][0-9A-Za-z.*]*,?)*")
+NPM_NAME_RE = re.compile(r"(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*")
+NPM_VERSION_RE = re.compile(r"[\^~]?\d+(\.\d+){0,2}")
+RESERVED_IDS = {"base", "loader"}  # core modules inside backend/plugins/
+# Plugins that ship with Scarlett. Replacing one is allowed, but the user is told.
+BUILTIN_IDS = {
+    "apps", "cad", "calendar", "chess", "cmd", "code_viewer", "email", "files", "keyboard",
+    "memory", "misc", "music", "printer", "project", "routines", "screenshot", "search",
+    "smarthome", "system", "telegram_files", "timer", "weather", "web",
+}
 
 
 class PluginImportError(Exception):
@@ -77,13 +94,102 @@ def _load_manifest(extracted_dir: Path) -> dict:
     if missing:
         raise PluginImportError(f"plugin.json is missing required field(s): {', '.join(missing)}")
 
+    _check_id(manifest["id"])
+
     for entry in manifest.get("frontend", []):
-        if not entry.get("ui_id") or not entry.get("component") or not entry.get("file"):
-            raise PluginImportError(
-                "Each entry in plugin.json's 'frontend' list needs 'ui_id', 'component', and 'file'."
-            )
+        if not (
+            isinstance(entry, dict)
+            and _matches(FRONTEND_FILE_RE, entry.get("file"))
+            and _matches(IDENTIFIER_RE, entry.get("ui_id"))
+            and _matches(IDENTIFIER_RE, entry.get("component"))
+        ):
+            raise PluginImportError(f"Invalid 'frontend' entry in plugin.json: {entry!r}")
+
+    for dep in manifest.get("python_dependencies", []):
+        if not _matches(PYTHON_DEP_RE, dep):
+            raise PluginImportError(f"Unsafe Python dependency: {dep!r}")
+
+    for name, version in manifest.get("npm_dependencies", {}).items():
+        if not (_matches(NPM_NAME_RE, name) and _matches(NPM_VERSION_RE, version)):
+            raise PluginImportError(f"Unsafe npm dependency: {name!r}@{version!r}")
 
     return manifest
+
+
+def _matches(pattern, value) -> bool:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def _check_id(plugin_id):
+    if not _matches(ID_RE, plugin_id) or plugin_id in RESERVED_IDS:
+        raise PluginImportError(f"Invalid plugin id: {plugin_id!r}")
+
+
+def _installed_frontend(plugin_dir: Path) -> list[dict]:
+    """Frontend entries of the version already on disk (empty if none).
+    Entries with unsafe names are ignored so we never delete outside
+    src/components/."""
+    try:
+        with open(plugin_dir / "plugin.json", "r", encoding="utf-8") as f:
+            entries = json.load(f).get("frontend", [])
+    except (OSError, ValueError):
+        return []
+    return [
+        e for e in entries
+        if _matches(FRONTEND_FILE_RE, e.get("file")) and _matches(IDENTIFIER_RE, e.get("ui_id"))
+    ]
+
+
+def _check_package(tmp_dir: Path, manifest: dict, old_frontend: list[dict]):
+    """Everything that can be rejected before anything is touched."""
+    if not (tmp_dir / "__init__.py").is_file():
+        raise PluginImportError("Plugin package is missing __init__.py.")
+
+    own_files = {e["file"] for e in old_frontend}
+    own_ids = {e["ui_id"] for e in old_frontend}
+    other_ids = {e["id"] for e in load_manifest()} - own_ids
+
+    for entry in manifest.get("frontend", []):
+        if not (tmp_dir / "frontend" / entry["file"]).is_file():
+            raise PluginImportError(
+                f"plugin.json lists frontend file '{entry['file']}' but it isn't inside the package."
+            )
+        if entry["file"] not in own_files and (COMPONENTS_DIR / entry["file"]).exists():
+            raise PluginImportError(f"'{entry['file']}' already exists and belongs to something else.")
+        if entry["ui_id"] in other_ids:
+            raise PluginImportError(f"ui_id '{entry['ui_id']}' is already used by another plugin.")
+
+
+def _read_meta(plugin_dir: Path) -> dict:
+    try:
+        with open(plugin_dir / "plugin.json", "r", encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return meta if isinstance(meta, dict) else {}
+
+
+def _describe_installed(plugin_id: str):
+    """What currently owns this id, or None if it is free."""
+    plugin_dir = PLUGINS_DIR / plugin_id
+    if not plugin_dir.exists():
+        return None
+    meta = _read_meta(plugin_dir)
+    return {
+        "name": meta.get("name", plugin_id),
+        "version": meta.get("version", "?"),
+        "builtin": plugin_id in BUILTIN_IDS,
+    }
+
+
+def _same_name_ids(plugin_id: str, name) -> list[str]:
+    """Other installed plugins that show the same display name."""
+    wanted = str(name).strip().casefold()
+    return sorted(
+        d.name for d in PLUGINS_DIR.iterdir()
+        if d.is_dir() and d.name != plugin_id
+        and str(_read_meta(d).get("name", "")).strip().casefold() == wanted
+    )
 
 
 # --------------------------------------------------------------------------
@@ -106,6 +212,8 @@ def inspect_plugin(splugin_path) -> dict:
     return {
         "manifest": manifest,
         "already_installed": (PLUGINS_DIR / manifest["id"]).exists(),
+        "installed": _describe_installed(manifest["id"]),
+        "name_conflicts": _same_name_ids(manifest["id"], manifest["name"]),
         "python_dependencies": manifest.get("python_dependencies", []),
         "npm_dependencies": manifest.get("npm_dependencies", {}),
         "permissions": manifest.get("permissions", []),
@@ -116,43 +224,71 @@ def inspect_plugin(splugin_path) -> dict:
 # Step 2: install (requires explicit confirmation)
 # --------------------------------------------------------------------------
 
-def _copy_backend_files(tmp_dir: Path, dest_dir: Path):
-    for item in tmp_dir.rglob("*"):
-        if not item.is_file():
-            continue
-        rel = item.relative_to(tmp_dir)
-        if rel.parts[0] == "frontend":
-            continue  # frontend files are handled separately
-        target = dest_dir / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(item, target)
+def _build_staging(tmp_dir: Path, staging: Path, old_dir: Path):
+    """Assembles the complete new plugin folder away from backend/plugins/."""
+    shutil.copytree(tmp_dir, staging, dirs_exist_ok=True)
+
+    # Keep the user's data (credentials.json, token.json, ...) across upgrades.
+    # Old code is deliberately not carried over.
+    if old_dir.is_dir():
+        for item in old_dir.rglob("*"):
+            rel = item.relative_to(old_dir)
+            if not item.is_file() or "__pycache__" in rel.parts or item.suffix in {".py", ".pyc", ".jsx"}:
+                continue
+            if not (staging / rel).exists():
+                (staging / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(item, staging / rel)
 
 
-def _copy_frontend_files_and_register(tmp_dir: Path, dest_dir: Path, manifest: dict):
-    frontend_entries = manifest.get("frontend", [])
-    if not frontend_entries:
-        return
+def _swap_in(plugin_id: str, staging: Path, manifest: dict, old_frontend: list[dict]):
+    """Replaces the installed version with the staged one. If anything fails,
+    the previous plugin folder, components and registry are restored."""
+    dest_dir = PLUGINS_DIR / plugin_id
+    new_frontend = manifest.get("frontend", [])
+    touched = {e["file"] for e in old_frontend} | {e["file"] for e in new_frontend}
 
-    COMPONENTS_DIR.mkdir(parents=True, exist_ok=True)
-    dest_frontend_dir = dest_dir / "frontend"
-    dest_frontend_dir.mkdir(parents=True, exist_ok=True)
+    backup_dir = Path(tempfile.mkdtemp(prefix=".plugin_backup_", dir=PLUGINS_DIR.parent))
+    old_components = {
+        name: (COMPONENTS_DIR / name).read_bytes() if (COMPONENTS_DIR / name).exists() else None
+        for name in touched
+    }
+    old_entries = load_manifest()
+    had_old = dest_dir.exists()
 
-    for entry in frontend_entries:
-        src = tmp_dir / "frontend" / entry["file"]
-        if not src.exists():
-            raise PluginImportError(
-                f"plugin.json lists frontend file '{entry['file']}' but it isn't inside the package."
-            )
-        # Two copies, on purpose:
-        #  1. src/components/ - where Vite actually serves the running app from.
-        #  2. backend/plugins/<id>/frontend/ - keeps the plugin folder itself
-        #     self-contained, so it can be re-exported later without going
-        #     stale (exporter zips *this* folder, not src/components/).
-        shutil.copy2(src, COMPONENTS_DIR / entry["file"])
-        shutil.copy2(src, dest_frontend_dir / entry["file"])
-        add_plugin_entry(entry["ui_id"], entry["component"], entry["file"])
+    try:
+        if had_old:
+            dest_dir.rename(backup_dir / plugin_id)
+        staging.rename(dest_dir)
 
-    regenerate_registry()
+        if old_frontend or new_frontend:
+            COMPONENTS_DIR.mkdir(parents=True, exist_ok=True)
+            for entry in old_frontend:
+                (COMPONENTS_DIR / entry["file"]).unlink(missing_ok=True)
+                remove_plugin_entry(entry["ui_id"])
+            for entry in new_frontend:
+                shutil.copy2(dest_dir / "frontend" / entry["file"], COMPONENTS_DIR / entry["file"])
+                add_plugin_entry(entry["ui_id"], entry["component"], entry["file"])
+            regenerate_registry()
+    except BaseException:
+        print(f"[importer] Restoring the previous state of '{plugin_id}'...")
+        if (backup_dir / plugin_id).exists():
+            shutil.rmtree(dest_dir, ignore_errors=True)
+            (backup_dir / plugin_id).rename(dest_dir)
+        elif not had_old:
+            shutil.rmtree(dest_dir, ignore_errors=True)
+        for name, content in old_components.items():
+            if content is None:
+                (COMPONENTS_DIR / name).unlink(missing_ok=True)
+            else:
+                (COMPONENTS_DIR / name).write_bytes(content)
+        if old_frontend or new_frontend:
+            save_manifest(old_entries)
+            regenerate_registry()
+        raise
+    finally:
+        # Never delete the backup if it is the only remaining copy.
+        if dest_dir.exists() or not had_old:
+            shutil.rmtree(backup_dir, ignore_errors=True)
 
 
 def _install_python_dependencies(deps: list[str]) -> bool:
@@ -188,17 +324,6 @@ def _install_npm_dependencies(deps: dict) -> bool:
         return False
     return True
 
-def _rollback(plugin_id: str, manifest: dict):
-    """Best-effort cleanup if installation fails partway through, so a
-    failed install doesn't leave the app in a broken half-installed state."""
-    print(f"[importer] Rolling back partial install of '{plugin_id}'...")
-    shutil.rmtree(PLUGINS_DIR / plugin_id, ignore_errors=True)
-    for entry in manifest.get("frontend", []):
-        (COMPONENTS_DIR / entry["file"]).unlink(missing_ok=True)
-        remove_plugin_entry(entry["ui_id"])
-    regenerate_registry()
-
-
 def install_plugin(splugin_path, confirmed: bool = False, overwrite: bool = False, install_deps: bool = True) -> dict:
     if not confirmed:
         raise PluginImportError(
@@ -209,6 +334,7 @@ def install_plugin(splugin_path, confirmed: bool = False, overwrite: bool = Fals
 
     splugin_path = Path(splugin_path)
     tmp_dir = _extract_to_temp(splugin_path)
+    staging = None
 
     try:
         manifest = _load_manifest(tmp_dir)
@@ -220,28 +346,23 @@ def install_plugin(splugin_path, confirmed: bool = False, overwrite: bool = Fals
                 f"Plugin '{plugin_id}' is already installed. Pass overwrite=True to upgrade/reinstall."
             )
 
-        if dest_dir.exists():
-            shutil.rmtree(dest_dir)
-        dest_dir.mkdir(parents=True)
+        old_frontend = _installed_frontend(dest_dir)
+        _check_package(tmp_dir, manifest, old_frontend)
 
-        try:
-            _copy_backend_files(tmp_dir, dest_dir)
-            _copy_frontend_files_and_register(tmp_dir, dest_dir, manifest)
-
-            deps_ok = True
-            if install_deps:
-                deps_ok = _install_python_dependencies(manifest.get("python_dependencies", []))
-                deps_ok = _install_npm_dependencies(manifest.get("npm_dependencies", {})) and deps_ok
-
+        # Dependencies first: if they fail, no project file has been replaced.
+        if install_deps:
+            deps_ok = _install_python_dependencies(manifest.get("python_dependencies", []))
+            deps_ok = deps_ok and _install_npm_dependencies(manifest.get("npm_dependencies", {}))
             if not deps_ok:
-                _rollback(plugin_id, manifest)
                 raise PluginImportError(
-                    f"Dependency installation failed for '{plugin_id}' - install rolled back. See log above."
+                    f"Dependency installation failed for '{plugin_id}' - plugin not installed. See log above."
                 )
 
-        except Exception:
-            _rollback(plugin_id, manifest)
-            raise
+        # Same filesystem as PLUGINS_DIR (so rename works), but outside it so
+        # the loader can never import a half-built folder.
+        staging = Path(tempfile.mkdtemp(prefix=".plugin_staging_", dir=PLUGINS_DIR.parent))
+        _build_staging(tmp_dir, staging, dest_dir)
+        _swap_in(plugin_id, staging, manifest, old_frontend)
 
         print(
             f"[importer] Installed '{manifest['name']}' v{manifest['version']} ({plugin_id}).\n"
@@ -252,6 +373,9 @@ def install_plugin(splugin_path, confirmed: bool = False, overwrite: bool = Fals
 
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
+
 
 def uninstall_plugin(plugin_id: str, remove_dependencies: bool = False) -> dict:
     """Completely removes a plugin as if it never existed:
@@ -266,6 +390,7 @@ def uninstall_plugin(plugin_id: str, remove_dependencies: bool = False) -> dict:
     the Plugin Manager / listed by /api/plugins/list). Built-in, manifest-
     less plugins under backend/plugins/ are never touched by this path.
     """
+    _check_id(plugin_id)
     dest_dir = PLUGINS_DIR / plugin_id
     manifest_path = dest_dir / "plugin.json"
 
@@ -278,7 +403,7 @@ def uninstall_plugin(plugin_id: str, remove_dependencies: bool = False) -> dict:
     removed_deps = {"python": [], "npm": [], "failed": []}
 
     # 1) Frontend: delete the compiled component + drop its manifest entry
-    for entry in manifest.get("frontend", []):
+    for entry in _installed_frontend(dest_dir):
         (COMPONENTS_DIR / entry["file"]).unlink(missing_ok=True)
         remove_plugin_entry(entry["ui_id"])
     regenerate_registry()
@@ -340,7 +465,22 @@ if __name__ == "__main__":
     print(f"  npm dependencies: {info['npm_dependencies'] or '(none)'}")
     print(f"  Permissions requested: {info['permissions'] or '(none)'}\n")
 
-    if not args.yes:
+    if info["name_conflicts"]:
+        print(f"  WARNING: same name as: {', '.join(info['name_conflicts'])}")
+
+    overwrite = args.overwrite
+    old = info["installed"]
+    if old and not overwrite:
+        if args.yes:
+            print(f"[importer] ERROR: id '{m['id']}' is taken. Add --overwrite to replace it.")
+            raise SystemExit(1)
+        kind = "built-in plugin" if old["builtin"] else "installed plugin"
+        answer = input(f"Override the {kind} '{old['name']}' v{old['version']}? [y/N] ").strip().lower()
+        if answer != "y":
+            print("[importer] Cancelled. Nothing was changed.")
+            raise SystemExit(0)
+        overwrite = True
+    elif not args.yes:
         answer = input("Proceed with installation? [y/N] ").strip().lower()
         if answer != "y":
             print("[importer] Cancelled.")
@@ -350,7 +490,7 @@ if __name__ == "__main__":
         install_plugin(
             args.splugin_path,
             confirmed=True,
-            overwrite=args.overwrite,
+            overwrite=overwrite,
             install_deps=not args.no_deps,
         )
     except PluginImportError as e:
