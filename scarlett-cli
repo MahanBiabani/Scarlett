@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+PY="$ROOT/Scarlett_env/bin/python"
+[ -x "$PY" ] || PY=python3
+# npm may only be available through nvm
+if ! command -v npm >/dev/null 2>&1 && [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh"; fi
+exec "$PY" "$ROOT/backend/plugin_tools/cli.py" "$@"

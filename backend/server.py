@@ -1221,7 +1221,7 @@ async def api_memory_wipe(data: dict):
 # --- Plugin Manager (import/export) ---
 import tempfile
 import uuid
-from plugin_tools.importer import inspect_plugin, install_plugin, uninstall_plugin, PluginImportError
+from plugin_tools.importer import inspect_plugin, install_plugin, uninstall_plugin, list_plugins, PluginImportError
 
 _staged_plugin_uploads = {}  # token -> Path, cleared once installed or rejected
 
@@ -1300,26 +1300,8 @@ async def uninstall_installed_plugin(data: dict):
 
 @app.get("/api/plugins/list")
 async def list_installed_plugins():
-    """Every plugin currently installed under backend/plugins/ that has a
-    plugin.json (built-in plugins that predate the manifest format just
-    won't show up here, which is fine - this is for the Plugin Manager UI)."""
-    plugins_dir = Path(__file__).parent / "plugins"
-    results = []
-    for entry in sorted(plugins_dir.iterdir()):
-        manifest_path = entry / "plugin.json"
-        if manifest_path.exists():
-            try:
-                with open(manifest_path, "r", encoding="utf-8") as f:
-                    manifest = json.load(f)
-                results.append({
-                    "id": manifest.get("id", entry.name),
-                    "name": manifest.get("name", entry.name),
-                    "version": manifest.get("version", "?"),
-                    "description": manifest.get("description", ""),
-                })
-            except Exception:
-                continue
-    return results
+    """Built-in and user-installed plugins that have a plugin.json."""
+    return list_plugins()
 
 
 @app.get("/api/settings/data")

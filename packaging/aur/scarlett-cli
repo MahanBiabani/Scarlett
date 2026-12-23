@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Thin launcher: all the logic lives in the Scarlett project itself.
+set -euo pipefail
+
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/scarlett-cli/path"
+die() { echo "scarlett-cli: $*" >&2; exit 1; }
+is_project() { [ -f "$1/backend/plugin_tools/cli.py" ]; }
+
+case "${1:-}" in
+--set-path | --set-path=*)
+  if [ "$1" = "--set-path" ]; then dir="${2:-}"; else dir="${1#*=}"; fi
+  [ -n "$dir" ] || die "usage: scarlett-cli --set-path /path/to/Scarlett"
+  dir="$(cd -- "$dir" 2>/dev/null && pwd)" || die "no such folder"
+  is_project "$dir" || die "$dir is not a Scarlett project with the plugin CLI (try 'git pull' there)"
+  mkdir -p "$(dirname "$CONFIG")"
+  printf '%s\n' "$dir" >"$CONFIG"
+  echo "Scarlett project: $dir"
+  exit 0
+  ;;
+--show-path)
+  cat "$CONFIG" 2>/dev/null || die "not set yet"
+  exit 0
+  ;;
+esac
+
+ROOT="$(cat "$CONFIG" 2>/dev/null)" || die "run first: scarlett-cli --set-path /path/to/Scarlett"
+is_project "$ROOT" || die "Scarlett is no longer at $ROOT, run --set-path again"
+
+# Never fall back to the system Python: dependencies would be installed into it.
+PY=""
+for venv in "$ROOT/Scarlett_env" "$ROOT/.nix-venv" "${VIRTUAL_ENV:-}"; do
+  if [ -n "$venv" ] && [ -x "$venv/bin/python" ]; then PY="$venv/bin/python"; break; fi
+done
+[ -n "$PY" ] || die "no virtual environment found, run install.sh in $ROOT or activate yours first"
+
+# npm may only be available through nvm
+if ! command -v npm >/dev/null 2>&1 && [ -s "$HOME/.nvm/nvm.sh" ]; then
+  set +u; . "$HOME/.nvm/nvm.sh"; set -u
+fi
+exec "$PY" "$ROOT/backend/plugin_tools/cli.py" "$@"

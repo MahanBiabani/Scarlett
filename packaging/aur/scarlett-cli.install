@@ -1,0 +1,3 @@
+post_install() {
+  echo "Tell scarlett-cli where Scarlett is:  scarlett-cli --set-path /path/to/Scarlett"
+}

@@ -11,7 +11,7 @@ import SettingsWindow from './components/SettingsWindow';
 import ConfirmationPopup from './components/ConfirmationPopup';
 import TimerHUD from './components/TimerHUD';
 
-import { UI_PLUGINS, PLUGIN_META } from './pluginRegistry';
+import { UI_PLUGINS, PLUGIN_META } from './userPlugins';
 
 import { Minus, Square, X } from 'lucide-react';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';

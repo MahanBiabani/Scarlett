@@ -36,38 +36,47 @@ touches Scarlett.py's system prompt again.
 import importlib
 import json
 import pkgutil
+import sys
 from pathlib import Path
 
-from .base import registry
+from .base import registry, ui_registry
 
 _LOADED = False
 
 
-def _iter_plugin_modules(package_path: Path):
-    for _, module_name, _is_pkg in pkgutil.iter_modules([str(package_path)]):
-        if module_name in ("base", "loader", "__init__"):
-            continue
-        yield module_name
+def _plugin_dirs(package) -> dict:
+    """plugin id -> folder. Earlier entries of __path__ (user plugins) win."""
+    found = {}
+    for base in package.__path__:
+        for _, module_name, _is_pkg in pkgutil.iter_modules([base]):
+            if module_name not in ("base", "loader", "__init__"):
+                found.setdefault(module_name, Path(base) / module_name)
+    return found
 
 
 def load_plugins(package_name: str = "plugins"):
     global _LOADED
 
     package = importlib.import_module(package_name)
-    package_path = Path(package.__file__).parent
 
-    plugin_ids = []
-    for module_name in _iter_plugin_modules(package_path):
-        # Works for both plugins/<name>.py and plugins/<name>/__init__.py -
-        # importing either one runs its @tool registrations. Safe to call
-        # every time: Python caches imports, so re-importing an
-        # already-loaded module is a no-op and won't re-run @tool(...) and
-        # raise an "already registered" error.
-        importlib.import_module(f"{package_name}.{module_name}")
-        plugin_ids.append(module_name)
+    plugin_dirs = {}
+    for module_name, plugin_dir in _plugin_dirs(package).items():
+        # One broken plugin must not stop Scarlett. Drop whatever it managed
+        # to register before failing.
+        before = set(registry._tools), set(ui_registry.all())
+        try:
+            importlib.import_module(f"{package_name}.{module_name}")
+        except Exception as exc:
+            for name in set(registry._tools) - before[0]:
+                del registry._tools[name]
+            for name in set(ui_registry.all()) - before[1]:
+                del ui_registry.all()[name]
+            print(f"[plugins] Could not load '{module_name}', skipped: {type(exc).__name__}: {exc}")
+            continue
+        plugin_dirs[module_name] = plugin_dir
 
     if not _LOADED:
-        _register_guide_tool(package_path, plugin_ids)
+        _register_guide_tool(plugin_dirs)
         _LOADED = True
 
     return registry
@@ -93,11 +102,11 @@ def get_plugin_catalog(package_name: str = "plugins") -> str:
     include, unlike each plugin's full GUIDE.md.
     """
     package = importlib.import_module(package_name)
-    package_path = Path(package.__file__).parent
 
     lines = []
-    for module_name in sorted(_iter_plugin_modules(package_path)):
-        plugin_dir = package_path / module_name
+    for module_name, plugin_dir in sorted(_plugin_dirs(package).items()):
+        if f"{package_name}.{module_name}" not in sys.modules:
+            continue  # failed to load
         meta = _read_plugin_meta(plugin_dir)
         display_name = meta.get("name", module_name)
         description = meta.get("description", "").strip()
@@ -113,7 +122,7 @@ def get_plugin_catalog(package_name: str = "plugins") -> str:
     return "\n".join(lines)
 
 
-def _register_guide_tool(package_path: Path, plugin_ids):
+def _register_guide_tool(plugin_dirs: dict):
     """
     Registers one generic tool, read_plugin_guide, that lazily returns a
     plugin's GUIDE.md on request. Only registered at all if at least one
@@ -121,7 +130,7 @@ def _register_guide_tool(package_path: Path, plugin_ids):
     - so the model can't call it with an id that has nothing to return.
     """
     guide_ids = sorted(
-        pid for pid in plugin_ids if (package_path / pid / "GUIDE.md").exists()
+        pid for pid, folder in plugin_dirs.items() if (folder / "GUIDE.md").exists()
     )
     if not guide_ids:
         return
@@ -152,7 +161,6 @@ def _register_guide_tool(package_path: Path, plugin_ids):
     )
     async def read_plugin_guide(ctx, fc):
         plugin_id = fc.args["plugin_id"]
-        guide_path = package_path / plugin_id / "GUIDE.md"
-        if not guide_path.exists():
+        if plugin_id not in guide_ids:
             return f"No GUIDE.md found for plugin '{plugin_id}'."
-        return guide_path.read_text(encoding="utf-8")
+        return (plugin_dirs[plugin_id] / "GUIDE.md").read_text(encoding="utf-8")

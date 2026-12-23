@@ -245,6 +245,20 @@ Tips:
 - `Connection refused`: the service is not running. Check `systemctl status mosquitto` (Linux) or `services.msc` (Windows).
 - Device firmware and the Raspberry Pi robot bridge live in `firmware/`.
 
+## Installing Plugins From The Terminal
+
+```bash
+./scarlett-cli search                 # verified plugins (Windows: .\\scarlett-cli)
+./scarlett-cli install github
+./scarlett-cli install https://github.com/user/repo
+./scarlett-cli list | update | remove <id>
+```
+
+A plugin repository holds one plugin, with `__init__.py`, `plugin.json` and `GUIDE.md` at its root.
+Installed plugins go to `backend/user_plugins/`. Unreviewed plugins get full access to your computer.
+Restart Scarlett after installing. Packages for AUR and Windows are in `packaging/`; after
+`--set-path` they run the CLI of your project.
+
 ## Writing Your Own Plugin
 
 Minimal example — `backend/plugins/hello/__init__.py`:

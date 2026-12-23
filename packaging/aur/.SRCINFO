@@ -1,0 +1,15 @@
+pkgbase = scarlett-cli
+	pkgdesc = Install plugins into a Scarlett assistant project
+	pkgver = 1.0.0
+	pkgrel = 1
+	url = https://github.com/MahanBiabani/Scarlett
+	install = scarlett-cli.install
+	arch = any
+	license = MIT
+	depends = bash
+	depends = python
+	optdepends = npm: plugins that have frontend dependencies
+	source = scarlett-cli
+	sha256sums = a101df57f6f54d4f822f0e641ad5f56e8e643a46ac224a46081911dd6d876907
+
+pkgname = scarlett-cli

@@ -1,0 +1,31 @@
+name: cli-setup
+on:
+  workflow_dispatch:
+  push:
+    paths: ['packaging/**', 'backend/plugin_tools/**', 'tests/test_plugin_*']
+  pull_request:
+    paths: ['packaging/**', 'backend/plugin_tools/**', 'tests/test_plugin_*']
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pytest
+      - run: python -m pytest -q tests/test_plugin_importer.py tests/test_plugin_cli.py
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: choco install innosetup -y --no-progress
+      - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\windows\scarlett-cli.iss'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scarlett-cli-setup
+          path: packaging/windows/output/scarlett-cli-setup.exe

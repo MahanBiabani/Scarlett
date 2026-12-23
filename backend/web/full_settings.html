@@ -355,9 +355,9 @@
                         <span class="text-gray-500 mono text-xs ml-2">v${p.version}</span>
                         <p class="text-xs text-gray-500 mt-0.5">${p.description || ''}</p>
                     </div>
-                    <button class="uninstall_plugin_btn bg-transparent hover:bg-red-500/20 text-red-400 border border-red-500/40 font-bold py-1.5 px-3 rounded-lg transition-all text-xs" data-plugin-id="${p.id}" data-plugin-name="${p.name}">
+                    ${p.builtin ? '<span class="text-xs text-gray-500">built-in</span>' : `<button class="uninstall_plugin_btn bg-transparent hover:bg-red-500/20 text-red-400 border border-red-500/40 font-bold py-1.5 px-3 rounded-lg transition-all text-xs" data-plugin-id="${p.id}" data-plugin-name="${p.name}">
                         Uninstall
-                    </button>
+                    </button>`}
                 `;
                 container.appendChild(row);
             });

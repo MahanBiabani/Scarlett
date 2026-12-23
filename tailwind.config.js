@@ -3,6 +3,7 @@ module.exports = {
     content: [
         "./index.html",
         "./src/**/*.{js,ts,jsx,tsx}",
+        "!./src/user_plugins/node_modules/**",
     ],
     theme: {
         extend: {

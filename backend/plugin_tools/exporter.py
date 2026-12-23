@@ -20,7 +20,8 @@ PLUGINS_DIR = REPO_ROOT / "backend" / "plugins"
 REQUIRED_MANIFEST_FIELDS = ("id", "name", "version")
 
 # Never ship these even if present in the plugin folder.
-EXCLUDED_NAMES = {"__pycache__", ".DS_Store"}
+# Personal data and secrets must never end up in a shared package.
+EXCLUDED_NAMES = {"__pycache__", ".DS_Store", ".env", "credentials.json", "token.json", ".scarlett-source.json"}
 EXCLUDED_SUFFIXES = {".pyc"}
 
 
@@ -57,7 +58,9 @@ def _iter_files(plugin_dir: Path):
 def export_plugin(plugin_id: str, output_dir: Path = None) -> Path:
     """Zips backend/plugins/<plugin_id>/ into <id>-<version>.splugin.
     Returns the path to the created file."""
-    plugin_dir = PLUGINS_DIR / plugin_id
+    plugin_dir = PLUGINS_DIR.parent / "user_plugins" / plugin_id
+    if not plugin_dir.is_dir():
+        plugin_dir = PLUGINS_DIR / plugin_id
     if not plugin_dir.is_dir():
         raise PluginExportError(f"No such plugin folder: {plugin_dir}")
 

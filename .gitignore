@@ -54,31 +54,10 @@ logs/
 backend/telegram_inbox/
 backend/routines_store/
 
-#Builtin plugins
-backend/plugins/*
-!backend/plugins/__init__.py
-!backend/plugins/base.py
-!backend/plugins/loader.py
-!backend/plugins/apps/
-!backend/plugins/cad/
-!backend/plugins/calendar/
-!backend/plugins/chess/
-!backend/plugins/cmd/
-!backend/plugins/code_viewer/
-!backend/plugins/email/
-!backend/plugins/files/
-!backend/plugins/keyboard/
-!backend/plugins/memory/
-!backend/plugins/misc/
-!backend/plugins/music/
-!backend/plugins/printer/
-!backend/plugins/project/
-!backend/plugins/routines/
-!backend/plugins/screenshot/
-!backend/plugins/search/
-!backend/plugins/smarthome/
-!backend/plugins/system/
-!backend/plugins/telegram_files/
-!backend/plugins/timer/
-!backend/plugins/weather/
-!backend/plugins/web/
+# User-installed plugins now live outside backend/plugins/ entirely (see
+# backend/plugin_tools/importer.py), so the old per-folder whitelist that
+# used to live here is gone - nothing but known builtin names was ever
+# meant to be tracked under backend/plugins/ anyway, and this is simpler.
+backend/user_plugins/
+src/user_plugins/
+backend/.plugin*
