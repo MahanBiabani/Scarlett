@@ -1,4 +1,3 @@
-"""Open installed applications on Linux and Windows without blocking."""
 import asyncio
 import json
 import os
@@ -11,7 +10,6 @@ IS_WINDOWS = sys.platform == "win32"
 
 
 def _linux_apps():
-    """Yield (name, id, argv) for every launchable .desktop entry."""
     home = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
     system = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
     extra = [
@@ -22,7 +20,7 @@ def _linux_apps():
     seen = set()
     for base in [home, *system.split(":"), *extra]:
         for path in Path(base, "applications").glob("**/*.desktop"):
-            if path.name in seen:  # earlier directories take priority
+            if path.name in seen:
                 continue
             seen.add(path.name)
 
@@ -43,7 +41,6 @@ def _linux_apps():
             if "Name" not in entry or "Exec" not in entry:
                 continue
             try:
-                # Drop field codes such as %U and %f
                 argv = [a for a in shlex.split(entry["Exec"]) if not a.startswith("%")]
             except ValueError:
                 continue
@@ -52,7 +49,6 @@ def _linux_apps():
 
 
 def _windows_apps():
-    """Yield (name, id, argv) for every Start menu app, including Store apps."""
     command = (
         "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
         "Get-StartApps | ConvertTo-Json -Compress"
@@ -71,12 +67,10 @@ def _windows_apps():
 
 
 def _normalize(text):
-    """'Zen-Browser', 'zen_browser' and 'zen browser' all become 'zen browser'."""
     return " ".join(text.casefold().replace("-", " ").replace("_", " ").replace(".", " ").split())
 
 
 def _aliases(app):
-    """Display name, desktop/app id and executable name of an app."""
     name, app_id, argv = app
     aliases = [name, app_id]
     executable = Path(argv[0]).name
@@ -86,7 +80,6 @@ def _aliases(app):
 
 
 def _find_app(query):
-    """Return (best_match, suggestions)."""
     query = _normalize(query)
     if not query:
         return None, []
@@ -96,7 +89,6 @@ def _find_app(query):
         if "uninstall" not in a[0].casefold()
     ]
 
-    # Strictest rule first: exact alias, then whole words, then substring
     rules = (
         lambda alias: alias == query,
         lambda alias: words <= set(alias.split()),
@@ -109,12 +101,10 @@ def _find_app(query):
                 return matches[0], []
             return None, sorted((a[0] for a in matches), key=len)[:8]
 
-    # Nothing matched: return every installed app so the model can choose
     return None, sorted({a[0] for a in apps}, key=str.casefold)
 
 
 def _spawn(argv):
-    """Start a process detached from Scarlett."""
     options = {
         "stdin": subprocess.DEVNULL,
         "stdout": subprocess.DEVNULL,
@@ -127,9 +117,7 @@ def _spawn(argv):
 
 
 async def open_app(query):
-    """Find an app by name, launch it and return a short status message."""
     try:
-        # Searching touches the disk / runs PowerShell, so keep it off the event loop
         app, suggestions = await asyncio.to_thread(_find_app, query)
         if app is None:
             if not suggestions:
@@ -144,8 +132,6 @@ async def open_app(query):
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         return f"Error: could not open '{query}': {e}"
 
-    # Catch immediate crashes without waiting for the app to close.
-    # explorer.exe returns 1 even on success, so its exit code is ignored.
     await asyncio.sleep(1)
     code = process.poll()
     if not IS_WINDOWS and code not in (None, 0):

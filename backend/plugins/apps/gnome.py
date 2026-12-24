@@ -1,8 +1,3 @@
-"""Window control on GNOME, through the bundled Shell extension.
-
-Mutter gives outside processes no window API, so the extension in
-gnome-extension/ runs inside GNOME Shell and exposes one over D-Bus.
-"""
 import json
 
 from .errors import WindowError
@@ -42,12 +37,6 @@ def action(window_id, name, workspace):
 
 
 def input_op(op, x, y, extra):
-    """Click, scroll or type through the extension's virtual input devices.
-
-    `extra` is a JSON blob (button/clicks, dx/dy or text) so one method
-    serves all input ops. Raises WindowError with the extension's message
-    on failure.
-    """
     error = _call("Input", "sddss", (op, float(x), float(y), extra))
     if error:
         raise WindowError(error)

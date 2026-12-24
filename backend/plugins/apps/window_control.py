@@ -1,4 +1,3 @@
-"""List and control open windows on Windows, Hyprland, GNOME and KDE Plasma."""
 import asyncio
 import json
 import os
@@ -13,8 +12,6 @@ from .errors import WindowError
 IS_WINDOWS = sys.platform == "win32"
 WORKSPACE_RE = re.compile(r"[A-Za-z0-9_:+\-]+")
 
-
-# ---------------------------------------------------------------- Hyprland
 
 def _hyprctl(*args):
     if not shutil.which("hyprctl"):
@@ -44,7 +41,6 @@ def _dispatch(*args):
 
 def _hypr_action(window_id, action, workspace):
     window = f'window = "address:{window_id}"'
-    # Hyprland with a Lua config reads `dispatch` as Lua; older setups do not.
     if _hyprctl("dispatch", "hl.dsp.no_op()") == "ok":
         calls = {
             "focus": [f"hl.dsp.focus({{ {window} }})"],
@@ -60,7 +56,6 @@ def _hypr_action(window_id, action, workspace):
     target = f"address:{window_id}"
     calls = {
         "focus": [("focuswindow", target)],
-        # the legacy dispatcher only works on the focused window
         "fullscreen": [("focuswindow", target), ("fullscreen", "0")],
         "close": [("closewindow", target)],
         "move_to_workspace": [("movetoworkspacesilent", f"{workspace},{target}")],
@@ -68,8 +63,6 @@ def _hypr_action(window_id, action, workspace):
     for call in calls:
         _dispatch(*call)
 
-
-# ---------------------------------------------------------------- Windows
 
 def _user32():
     import ctypes
@@ -106,8 +99,8 @@ def _win_list():
 
     def collect(hwnd, _):
         length = user32.GetWindowTextLengthW(hwnd)
-        tool_window = user32.GetWindowLongW(hwnd, -20) & 0x80  # WS_EX_TOOLWINDOW
-        cloaked = wintypes.DWORD()  # hidden Store apps and other desktops
+        tool_window = user32.GetWindowLongW(hwnd, -20) & 0x80
+        cloaked = wintypes.DWORD()
         dwmapi.DwmGetWindowAttribute(
             wintypes.HWND(hwnd), 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
         if user32.IsWindowVisible(hwnd) and length and not tool_window and not cloaked.value:
@@ -131,16 +124,15 @@ def _win_action(window_id, action, workspace):
     user32 = _user32()[0]
     hwnd = int(window_id)
     if action == "close":
-        user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE: the app may ask to save
+        user32.PostMessageW(hwnd, 0x0010, 0, 0)
         return
     if action == "minimize":
         user32.ShowWindow(hwnd, 6)
         return
     if user32.IsIconic(hwnd):
-        user32.ShowWindow(hwnd, 9)  # restore
-    if action == "fullscreen":  # toggles maximized
+        user32.ShowWindow(hwnd, 9)
+    if action == "fullscreen":
         user32.ShowWindow(hwnd, 9 if user32.IsZoomed(hwnd) else 3)
-    # Windows blocks focus stealing; a synthetic Alt press lifts the block.
     user32.keybd_event(0x12, 0, 0, 0)
     ok = user32.SetForegroundWindow(hwnd)
     user32.keybd_event(0x12, 0, 2, 0)
@@ -148,10 +140,7 @@ def _win_action(window_id, action, workspace):
         raise WindowError("Windows did not allow the window to be focused.")
 
 
-# ---------------------------------------------------------------- public API
-
 def _backend():
-    """Which window system this session runs: windows, hyprland, gnome or kde."""
     if IS_WINDOWS:
         return "windows"
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):

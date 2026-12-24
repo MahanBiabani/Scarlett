@@ -1,16 +1,10 @@
-"""Where the last screenshot sits on the desktop, in input coordinates.
-
-The model addresses a screenshot on a 0-1000 grid. Input APIs use the
-desktop layout, which differs from image pixels on scaled (HiDPI) screens
-and can have a negative origin with several monitors.
-"""
 import json
 import os
 import subprocess
 import sys
 
 GRID = 1000
-_last = None  # (x, y, width, height) covered by the last screenshot
+_last = None
 
 
 def union(rects):
@@ -27,15 +21,13 @@ def hyprland_rects(monitors):
         if m.get("disabled"):
             continue
         w, h = m["width"] / m["scale"], m["height"] / m["scale"]
-        if m.get("transform", 0) % 2:  # rotated by 90 or 270 degrees
+        if m.get("transform", 0) % 2:
             w, h = h, w
         rects.append((m["x"], m["y"], w, h))
     return rects
 
 
 def mutter_rects(monitors, logical, properties):
-    """Parse org.gnome.Mutter.DisplayConfig.GetCurrentState (variants are
-    (signature, value) pairs in jeepney)."""
     sizes = {}
     for spec, modes, _ in monitors:
         for mode in modes:
@@ -106,7 +98,6 @@ def remember(image_size):
 
 
 def to_screen(x, y):
-    """0-1000 grid on the last screenshot -> desktop input coordinates."""
     from .errors import WindowError
     if _last is None:
         raise WindowError("Take a screenshot first.")

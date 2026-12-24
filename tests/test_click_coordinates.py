@@ -1,6 +1,6 @@
 import pytest
 
-from plugins.apps import geometry, input_injection, locate
+from plugins.apps import a11y, geometry, input_injection, locate
 from plugins.apps.errors import WindowError
 
 
@@ -47,3 +47,10 @@ def test_hyprland_cursor_syntax(monkeypatch, probe, expected):
     monkeypatch.setattr(input_injection.shutil, "which", lambda name: None)
     assert input_injection._hypr_movecursor(10, 20) == (True, "")
     assert calls[-1] == expected
+
+
+def test_a11y_needs_one_named_match():
+    items = [("Settings", 1022, 1027), ("Close", 1876, 40)]
+    assert a11y.match("the settings gear", items) == (1022, 1027)
+    assert a11y.match("gear icon", items) is None
+    assert a11y.match("close settings", items) is None

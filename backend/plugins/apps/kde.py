@@ -1,8 +1,3 @@
-"""Window control on KDE Plasma 5 and 6, through short-lived KWin scripts.
-
-Each request loads a script into KWin over D-Bus. The script does the work
-and sends its result back to this process with callDBus.
-"""
 import json
 import os
 import tempfile
@@ -14,7 +9,6 @@ from .errors import WindowError
 INTERFACE = "org.scarlett.WindowControl"
 TIMEOUT = 5
 
-# `request` is prepended as a JSON literal, so no value is ever read as code.
 SCRIPT = """
 (function () {
     function reply(data) {
@@ -95,8 +89,6 @@ def _run_script(action_name, **extra):
             if call("loadScript", "ss", path, plugin)[0] < 0:
                 raise WindowError("KWin could not load the script.")
             try:
-                # Not waiting for the reply here: the script's own call may
-                # arrive first and would be dropped.
                 conn.send(new_method_call(scripting, "start"))
                 deadline = time.monotonic() + TIMEOUT
                 while True:

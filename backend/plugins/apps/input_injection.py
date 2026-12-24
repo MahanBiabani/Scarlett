@@ -1,26 +1,3 @@
-"""Clicking, scrolling and typing on the desktop, so the model can act on
-what it sees through the screenshot plugin.
-
-Coordinates here are desktop input coordinates; geometry.py converts the
-model's 0-1000 grid.
-
-Every platform gets a native path where possible:
-  - Windows: SendInput, with absolute pointer events over the virtual
-    desktop and KEYEVENTF_UNICODE for text.
-  - GNOME: the bundled Shell extension injects input from inside GNOME Shell
-    through Clutter.VirtualInputDevice - no extra tool or permission needed.
-    (Mutter offers no Wayland input protocol to outside processes, so tools
-    like wtype or wlrctl cannot work there.)
-  - Hyprland: hyprctl places the cursor; clicks and scrolling go through
-    wlrctl's virtual pointer and typing through wtype / wlrctl's virtual
-    keyboard.
-  - KDE Plasma: KWin gives scripts no input API, so CLI tools do the work
-    (ydotool with ydotoold running, or dotool).
-
-On Linux every available tool is tried in order and all failures are
-collected, so a missing tool produces one actionable message instead of a
-bare error.
-"""
 import asyncio
 import json
 import os
@@ -28,7 +5,6 @@ import shutil
 import struct
 import subprocess
 import sys
-from pathlib import Path
 
 from . import gnome, window_control
 from .errors import WindowError
@@ -37,7 +13,6 @@ IS_WINDOWS = sys.platform == "win32"
 
 MAX_WHEEL_NOTCHES = 10
 
-# Windows pointer flags: down/up pairs per button, then the wheel.
 WIN_BUTTON_FLAGS = {"left": (0x0002, 0x0004), "right": (0x0008, 0x0010),
                     "middle": (0x0020, 0x0040)}
 WIN_MOUSEEVENTF_ABSOLUTE = 0x8000
@@ -46,9 +21,7 @@ WIN_MOUSEEVENTF_HWHEEL = 0x1000
 WIN_KEYEVENTF_UNICODE = 0x0004
 WIN_KEYEVENTF_KEYUP = 0x0002
 
-# ydotool 1.0 click codes: 0x40 (press) | 0x80 (release) | button number.
 YDOTOOL_CLICK = {"left": "0xC0", "right": "0xC1", "middle": "0xC2"}
-# X11 button numbers, shared by dotool and xdotool (4/5 are the wheel).
 X11_BUTTON = {"left": 1, "middle": 2, "right": 3}
 
 MOVE_HINTS = ("On Wayland install ydotool (with ydotoold running) or dotool; "
@@ -61,16 +34,12 @@ TYPE_HINTS = ("On Wayland install wtype or wlrctl, or ydotool (with ydotoold run
               "on X11 pyautogui/xdotool.")
 
 
-# ---------------------------------------------------------------- pure helpers
-
 def utf16_units(ch):
-    """KEYEVENTF_UNICODE consumes one UTF-16 code unit per event."""
     raw = ch.encode("utf-16-le")
     return list(struct.unpack(f"<{len(raw) // 2}H", raw))
 
 
 def win_abs(x, y, geometry):
-    """Absolute SendInput coordinates span the whole virtual desktop, 0..65535."""
     ox, oy, width, height = geometry
 
     def clamp(value):
@@ -81,32 +50,23 @@ def win_abs(x, y, geometry):
 
 
 def direction_to_deltas(direction, notches):
-    """'up'/'down'/'left'/'right' and a wheel-notch count -> (dx, dy).
-
-    Positive dy scrolls the view down (wheel towards you)."""
     return {"up": (0, -notches), "down": (0, notches),
             "left": (-notches, 0), "right": (notches, 0)}[direction]
 
 
 def needs_clipboard(text):
-    """True for anything a plain evdev keymap cannot produce (Persian, CJK,
-    emoji...). The GNOME extension types these by pasting instead."""
     return any(ord(ch) > 0xFF for ch in text)
 
 
 def aggregate(action, errors, hints):
-    """One deduplicated, actionable failure message for a whole fallback chain."""
     tried = "; ".join(dict.fromkeys(errors))
     return f"Could not {action}. Tried: {tried}. {hints}"
 
-
-# --------------------------------------------------------------------- Windows
 
 _WIN_API = None
 
 
 def _win_api():
-    """Builds the SendInput ctypes structures once (wintypes is Windows-only)."""
     global _WIN_API
     if _WIN_API is None:
         import ctypes
@@ -135,9 +95,7 @@ def _win_api():
 
 
 def _win_geometry():
-    """(x, y, width, height) of the whole virtual desktop, in pixels."""
     ctypes, wintypes, _, _, _, user32 = _win_api()
-    # SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN
     return tuple(user32.GetSystemMetrics(index) for index in (76, 77, 78, 79))
 
 
@@ -151,7 +109,7 @@ def _win_send(events):
 def _win_mouse_event(flags, dx=0, dy=0, data=0):
     _, _, INPUT, MOUSEINPUT, _, _ = _win_api()
     event = INPUT()
-    event.type = 0  # INPUT_MOUSE
+    event.type = 0
     event.mi = MOUSEINPUT(int(dx), int(dy), int(data) & 0xFFFFFFFF, flags, 0, None)
     return event
 
@@ -159,7 +117,7 @@ def _win_mouse_event(flags, dx=0, dy=0, data=0):
 def _win_key_event(vk=0, scan=0, flags=0):
     _, _, INPUT, _, KEYBDINPUT, _ = _win_api()
     event = INPUT()
-    event.type = 1  # INPUT_KEYBOARD
+    event.type = 1
     event.ki = KEYBDINPUT(int(vk), int(scan) & 0xFFFF, flags, 0, None)
     return event
 
@@ -167,7 +125,7 @@ def _win_key_event(vk=0, scan=0, flags=0):
 def _win_click(x, y, button, double):
     down, up = WIN_BUTTON_FLAGS[button]
     dx, dy = win_abs(x, y, _win_geometry())
-    events = [_win_mouse_event(0x0001 | WIN_MOUSEEVENTF_ABSOLUTE, dx, dy)]  # MOVE
+    events = [_win_mouse_event(0x0001 | WIN_MOUSEEVENTF_ABSOLUTE, dx, dy)]
     for _ in range(2 if double else 1):
         events.append(_win_mouse_event(down))
         events.append(_win_mouse_event(up))
@@ -191,10 +149,10 @@ def _win_type(text):
     events = []
     for ch in text:
         if ch in ("\n", "\r"):
-            events.append(_win_key_event(vk=0x0D))  # VK_RETURN
+            events.append(_win_key_event(vk=0x0D))
             events.append(_win_key_event(vk=0x0D, flags=WIN_KEYEVENTF_KEYUP))
         elif ch == "\t":
-            events.append(_win_key_event(vk=0x09))  # VK_TAB
+            events.append(_win_key_event(vk=0x09))
             events.append(_win_key_event(vk=0x09, flags=WIN_KEYEVENTF_KEYUP))
         else:
             for unit in utf16_units(ch):
@@ -203,10 +161,7 @@ def _win_type(text):
     _win_send(events)
 
 
-# ------------------------------------------------------------ Linux CLI chain
-
 def _run(argv, stdin=None):
-    """Run one CLI tool; (ok, first error line)."""
     try:
         result = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError) as e:
@@ -229,11 +184,10 @@ def _safe_backend():
     try:
         return window_control._backend()
     except WindowError:
-        return ""  # another desktop (XFCE...) - the CLI chain still applies
+        return ""
 
 
 def _try_extension(op, x, y, extra):
-    """One GNOME extension call. None on success, else its error text."""
     try:
         gnome.input_op(op, x, y, json.dumps(extra))
         return None
@@ -243,7 +197,6 @@ def _try_extension(op, x, y, extra):
 
 def _hypr_movecursor(x, y):
     try:
-        # Hyprland with a Lua config reads `dispatch` as Lua; older setups do not.
         if window_control._hyprctl("dispatch", "hl.dsp.no_op()") == "ok":
             call = (f"hl.dsp.cursor.move({{ x = {int(x)}, y = {int(y)} }})",)
         else:
@@ -253,8 +206,6 @@ def _hypr_movecursor(x, y):
         return False, str(e)
     if reply != "ok":
         return False, f"Hyprland refused to move the cursor: {reply}"
-    # A warp alone may not tell the window under the cursor that the pointer
-    # moved, so nudge it there and back.
     if shutil.which("wlrctl"):
         _run(["wlrctl", "pointer", "move", "1", "0"])
         _run(["wlrctl", "pointer", "move", "-1", "0"])
@@ -271,14 +222,13 @@ def _pyautogui(action, *args):
 
 
 def _first_working(attempts):
-    """Try each (label, callable); return the collected errors if none worked."""
     errors = []
     for label, attempt in attempts:
         try:
             ok, detail = attempt()
         except WindowError as e:
             ok, detail = False, str(e)
-        except Exception as e:  # a broken tool must not stop the chain
+        except Exception as e:
             ok, detail = False, f"{type(e).__name__}: {e}"
         if ok:
             return []
@@ -296,7 +246,6 @@ def _move_attempts(x, y):
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         attempts.append(("hyprctl dispatch movecursor", lambda: _hypr_movecursor(x, y)))
     if shutil.which("ydotool"):
-        # ydotool 1.0 changed this CLI once; try both spellings.
         attempts.append(("ydotool mousemove -a",
                          lambda: _run(["ydotool", "mousemove", "-a", str(int(x)), str(int(y))])))
         attempts.append(("ydotool mousemove --absolute",
@@ -336,7 +285,6 @@ def _scroll_attempts(dx, dy):
         if dx:
             attempts.append(("pyautogui.hscroll", lambda: _pyautogui("hscroll", dx)))
         if shutil.which("xdotool"):
-            # The wheel is buttons 4/5 (up/down) and 6/7 (left/right) on X11.
             def xdotool_wheel(axis, amount):
                 code = {(-1, 0): 4, (1, 0): 5, (0, -1): 6, (0, 1): 7}[(axis, amount)]
                 return _run(["xdotool", "click", "--repeat", str(abs(amount)), str(code)])
@@ -345,7 +293,6 @@ def _scroll_attempts(dx, dy):
             if dx:
                 attempts.append(("xdotool wheel", lambda: xdotool_wheel(1, dx)))
     if shutil.which("wlrctl"):
-        # wlrctl takes the vertical amount first.
         attempts.append(("wlrctl pointer scroll",
                          lambda: _run(["wlrctl", "pointer", "scroll", str(dy), str(dx)])))
     if shutil.which("dotool"):
@@ -373,8 +320,6 @@ def _type_attempts(text):
     return attempts
 
 
-# ------------------------------------------------------------------ sync cores
-
 def _click_sync(x, y, button, double):
     if IS_WINDOWS:
         _win_click(x, y, button, double)
@@ -387,9 +332,6 @@ def _click_sync(x, y, button, double):
             return
         errors.append(f"GNOME extension: {error}")
 
-    # Nothing clicks at absolute coordinates on Linux: place the cursor
-    # first, then press. If the cursor cannot be placed, refuse - clicking
-    # wherever it happens to be would hit something unexpected.
     move_errors = errors + _first_working(_move_attempts(x, y))
     if move_errors:
         raise WindowError(aggregate(f"move the cursor to ({int(x)}, {int(y)})", move_errors, MOVE_HINTS))
@@ -440,8 +382,6 @@ def _type_sync(text):
         raise WindowError(aggregate("type", errors + type_errors, TYPE_HINTS))
     return ""
 
-
-# ------------------------------------------------------------------ public API
 
 async def click(x, y, button="left", double=False):
     await asyncio.to_thread(_click_sync, x, y, button, double)
