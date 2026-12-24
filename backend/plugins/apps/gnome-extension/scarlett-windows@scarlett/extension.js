@@ -124,6 +124,12 @@ export default class ScarlettWindowControl extends Extension {
                 if (x >= 0 && y >= 0)
                     this._motion(x, y);
                 this._scroll(Math.trunc(p.dx || 0), Math.trunc(p.dy || 0));
+            } else if (op === 'keys') {
+                const keysyms = p.keysyms || [];
+                for (const keysym of keysyms)
+                    this._keyval(keysym, true);
+                for (const keysym of [...keysyms].reverse())
+                    this._keyval(keysym, false);
             } else if (op === 'type') {
                 return this._type(String(p.text ?? ''));
             } else {

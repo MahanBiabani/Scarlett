@@ -2,7 +2,7 @@ import asyncio
 
 from plugins.base import tool
 
-from .. import a11y, geometry, input_injection, locate, window_control
+from .. import a11y, geometry, input_injection, keys, locate, window_control
 from .schema import params
 
 _BUTTONS = ("left", "right", "middle")
@@ -136,8 +136,8 @@ async def scroll_screen(ctx, fc):
     description=(
         "Types text into the window that currently has keyboard focus, on any desktop "
         "including Wayland sessions. Focus the target window first (control_window with "
-        "action 'focus'). Handles Persian and other non-Latin text. Use press_key_on_keyboard "
-        "for shortcuts."
+        "action 'focus'). Handles Persian and other non-Latin text. Use press_keys "
+        "for shortcuts and keys like Enter."
     ),
     parameters={
         "type": "OBJECT",
@@ -154,3 +154,24 @@ async def type_text(ctx, fc):
     except window_control.WindowError as e:
         return f"Error: {e}"
     return f"Typed {len(text)} characters into the focused window.{note}"
+
+
+@tool(
+    name="press_keys",
+    description=(
+        "Presses one key or a keyboard shortcut in the focused window, e.g. 'enter', "
+        "'ctrl+c', 'ctrl+shift+t', 'alt+tab', 'super+1'. Join keys with '+'. "
+        "To write text use type_text."
+    ),
+    parameters=params(
+        ["keys"],
+        keys={"type": "STRING", "description": "Keys joined with '+', modifiers first."},
+    ),
+)
+async def press_keys(ctx, fc):
+    try:
+        names = keys.parse(fc.args.get("keys") or "")
+        await input_injection.press(names)
+    except (ValueError, window_control.WindowError) as e:
+        return f"Error: {e}"
+    return f"Pressed {'+'.join(names)}."

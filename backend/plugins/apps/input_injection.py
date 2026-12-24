@@ -6,7 +6,7 @@ import struct
 import subprocess
 import sys
 
-from . import gnome, window_control
+from . import gnome, keys, window_control
 from .errors import WindowError
 
 IS_WINDOWS = sys.platform == "win32"
@@ -320,6 +320,64 @@ def _type_attempts(text):
     return attempts
 
 
+def wtype_command(names):
+    argv = ["wtype", "-s", "100"]
+    held = [name for name in names if name in keys.MODIFIERS]
+    for name in held:
+        argv += ["-M", keys.KEYS[name][0]]
+    for name in names:
+        if name not in keys.MODIFIERS:
+            argv += ["-k", keys.KEYS[name][0]]
+    for name in reversed(held):
+        argv += ["-m", keys.KEYS[name][0]]
+    return argv
+
+
+def ydotool_command(names):
+    codes = [keys.KEYS[name][1] for name in names]
+    return (["ydotool", "key"] + [f"{code}:1" for code in codes]
+            + [f"{code}:0" for code in reversed(codes)])
+
+
+def _press_attempts(names):
+    attempts = []
+    if _is_x11():
+        if shutil.which("xdotool"):
+            combo = "+".join("super" if n == "super" else keys.KEYS[n][0] for n in names)
+            attempts.append(("xdotool key", lambda: _run(["xdotool", "key", combo])))
+        attempts.append(("pyautogui.hotkey", lambda: _pyautogui(
+            "hotkey", *("win" if n == "super" else n for n in names))))
+    wayland = []
+    if shutil.which("wtype"):
+        wayland.append(("wtype", lambda: _run(wtype_command(names))))
+    raw = []
+    if shutil.which("ydotool"):
+        raw.append(("ydotool key", lambda: _run(ydotool_command(names))))
+    if shutil.which("dotool"):
+        chord = "+".join(f"k:{keys.KEYS[n][1]}" for n in names)
+        raw.append(("dotool key", lambda: _run(["dotool"], stdin=f"key {chord}\n")))
+    return attempts + (raw + wayland if "super" in names else wayland + raw)
+
+
+def _press_sync(names):
+    if IS_WINDOWS:
+        codes = [keys.KEYS[name][2] for name in names]
+        _win_send([_win_key_event(vk=code) for code in codes]
+                  + [_win_key_event(vk=code, flags=WIN_KEYEVENTF_KEYUP) for code in reversed(codes)])
+        return
+
+    errors = []
+    if _safe_backend() == "gnome":
+        error = _try_extension("keys", -1, -1, {"keysyms": [keys.KEYS[n][3] for n in names]})
+        if error is None:
+            return
+        errors.append(f"GNOME extension: {error}")
+
+    press_errors = _first_working(_press_attempts(names))
+    if press_errors:
+        raise WindowError(aggregate("press the keys", errors + press_errors, TYPE_HINTS))
+
+
 def _click_sync(x, y, button, double):
     if IS_WINDOWS:
         _win_click(x, y, button, double)
@@ -393,3 +451,7 @@ async def scroll(x, y, dx, dy):
 
 async def type_text(text):
     return await asyncio.to_thread(_type_sync, text)
+
+
+async def press(names):
+    await asyncio.to_thread(_press_sync, names)

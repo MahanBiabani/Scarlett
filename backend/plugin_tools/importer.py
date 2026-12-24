@@ -39,7 +39,7 @@ NPM_NAME_RE = re.compile(r"(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*")
 NPM_VERSION_RE = re.compile(r"[\^~]?\d+(\.\d+){0,2}")
 RESERVED_IDS = {"base", "loader"}
 BUILTIN_IDS = {
-    "apps", "cad", "calendar", "chess", "cmd", "code_viewer", "email", "files", "keyboard",
+    "apps", "cad", "calendar", "chess", "cmd", "code_viewer", "email", "files",
     "memory", "misc", "music", "printer", "project", "routines", "screenshot", "search",
     "smarthome", "system", "telegram_files", "timer", "weather", "web",
 }

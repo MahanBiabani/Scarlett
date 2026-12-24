@@ -381,7 +381,7 @@ setup_venv() {
     fi
   fi
 
-  "$VENV/bin/python" -c 'import tkinter' >/dev/null 2>&1 || warn "tkinter is missing in this Python, the keyboard plugin (pyautogui) will not import"
+  "$VENV/bin/python" -c 'import tkinter' >/dev/null 2>&1 || warn "tkinter is missing in this Python, pyautogui (X11 input) will not work"
 }
 
 pip_install() {

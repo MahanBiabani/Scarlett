@@ -35,15 +35,15 @@ KDE Plasma needs no setup.
 
 ## Clicking, scrolling and typing (Windows OS, Hyprland, GNOME and KDE Plasma)
 
-Tools: `click_element(description, button, double)`, `click_screen(x, y, button, double)`, `scroll_screen(direction, amount, x, y)`, `type_text(text)`.
+Tools: `click_element(description, button, double)`, `click_screen(x, y, button, double)`, `scroll_screen(direction, amount, x, y)`, `type_text(text)`, `press_keys(keys)`.
 
 - These tools act on what `take_screenshot` shows you. Always take a screenshot immediately
   before clicking, and another one after, to verify what happened.
 - Prefer `click_element`: describe the target and it is located for you.
 - `x`, `y` are on a 0-1000 grid over the last screenshot, never pixels.
 - `type_text` types into the window that has keyboard focus. Focus it first with
-  `control_window(window_id, "focus")`. For shortcuts use the keyboard plugin's
-  `press_key_on_keyboard`, not `type_text`.
+  `control_window(window_id, "focus")`. For shortcuts and single keys use
+  `press_keys` (`ctrl+c`, `alt+tab`, `enter`), not `type_text`.
 - `scroll_screen` scrolls whatever is under the cursor; give `x`, `y` (same 0-1000
   grid) to move the cursor onto the right element first.
 - After clicking, typing or scrolling, the screen may have changed - re-read it before

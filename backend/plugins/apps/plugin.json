@@ -2,7 +2,7 @@
     "id": "apps",
     "name": "Applications",
     "version": "1.3.0",
-    "description": "Opens applications; lists, focuses, fullscreens, moves and closes windows; and clicks, scrolls and types on screen (Windows, Hyprland, GNOME and KDE Plasma).",
+    "description": "Opens applications; lists, focuses, fullscreens, moves and closes windows; and clicks, scrolls, types and presses keyboard shortcuts (Windows, Hyprland, GNOME and KDE Plasma).",
     "author": "Scarlett",
     "frontend": [],
     "python_dependencies": ["jeepney"],
