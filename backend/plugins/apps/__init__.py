@@ -1,8 +1,8 @@
+import asyncio
 import json
 
 from plugins.base import tool
-
-from . import input_injection, window_control
+from . import geometry, input_injection, locate, window_control
 from .plugin import open_app
 
 
@@ -90,14 +90,14 @@ async def close_window(ctx, fc):
 @tool(
     name="click_screen",
     description=(
-        "Clicks the mouse at a position on the user's screen. Take a screenshot first "
-        "and give x, y in pixels of that image (downscaled screenshots are compensated "
-        "for automatically). Focus the target window first if it may not be in front."
+        "Clicks at a point of the last screenshot. x and y are on a 0-1000 grid "
+        "(0,0 top-left, 1000,1000 bottom-right), not pixels. For a button, icon or "
+        "link prefer click_element."
     ),
     parameters=_params(
         ["x", "y"],
-        x={"type": "NUMBER", "description": "Horizontal pixel position in the last screenshot image."},
-        y={"type": "NUMBER", "description": "Vertical pixel position in the last screenshot image."},
+        x={"type": "NUMBER", "description": "Horizontal position, 0 (left) to 1000 (right)."},
+        y={"type": "NUMBER", "description": "Vertical position, 0 (top) to 1000 (bottom)."},
         button={"type": "STRING", "enum": ["left", "right", "middle"],
                 "description": "Mouse button, default left."},
         double={"type": "BOOLEAN", "description": "True for a double-click."},
@@ -112,18 +112,60 @@ async def click_screen(ctx, fc):
     if button not in ("left", "right", "middle"):
         return "Error: button must be left, right or middle."
     try:
-        x, y, note = await input_injection.resolve_point(ctx, x, y)
+        print(f"[click] model sent x={x} y={y}")
+        x, y = geometry.to_screen(x, y)
         await input_injection.click(x, y, button, bool(fc.args.get("double")))
     except window_control.WindowError as e:
         return f"Error: {e}"
-    return f"Clicked {button} at ({round(x)}, {round(y)}).{note} Take a new screenshot to check the result."
+    return f"Clicked {button} at ({round(x)}, {round(y)}). Take a new screenshot to check the result."
+
+
+@tool(
+    name="click_element",
+    description=(
+        "Finds a button, icon, link or field on screen from a description and clicks "
+        "it. Takes its own screenshot. Preferred over click_screen."
+    ),
+    parameters=_params(
+        ["description"],
+        description={"type": "STRING", "description": (
+            "What to click, with visible text and location, e.g. 'blue Send button, "
+            "bottom right of the Telegram window'.")},
+        button={"type": "STRING", "enum": ["left", "right", "middle"]},
+        double={"type": "BOOLEAN"},
+    ),
+)
+async def click_element(ctx, fc):
+    description = str(fc.args.get("description") or "").strip()
+    button = str(fc.args.get("button") or "left")
+    if not description or button not in ("left", "right", "middle"):
+        return "Error: give a description and a valid button."
+    try:
+        from plugins.screenshot import _capture_and_show
+
+        image, _ = await _capture_and_show(ctx)
+        print(f"[locate] searching: {description!r}")
+        points = await asyncio.wait_for(locate.locate(image, description), 60)
+        print(f"[locate] result: {points}")
+        if not points:
+            return f"Not found: {description}. Nothing was clicked."
+        if len(points) > 1:
+            listed = "; ".join(f"x={round(x)}, y={round(y)}" for x, y in points[:5])
+            return (f"Several matches ({listed}). Nothing was clicked. Describe it more "
+                    "precisely, or call click_screen with one of these.")
+        x, y = geometry.to_screen(*points[0])
+        await input_injection.click(x, y, button, bool(fc.args.get("double")))
+    except Exception as e:
+        print(f"[locate] error: {type(e).__name__}: {e}")
+        return f"Error: {e}"
+    return f"Clicked {description} at ({round(x)}, {round(y)}). Take a screenshot to check the result."
 
 
 @tool(
     name="scroll_screen",
     description=(
         "Scrolls the mouse wheel on the user's screen, optionally moving the cursor to a "
-        "position first (x, y are pixels of the last take_screenshot image). Use it to scroll "
+        "position first (x, y on the 0-1000 grid of the last screenshot). Use it to scroll "
         "pages, lists and maps in whatever window is under the cursor."
     ),
     parameters=_params(
@@ -131,8 +173,8 @@ async def click_screen(ctx, fc):
         direction={"type": "STRING", "enum": ["up", "down", "left", "right"],
                    "description": "Which way to scroll."},
         amount={"type": "NUMBER", "description": "Wheel notches to scroll, default 3."},
-        x={"type": "NUMBER", "description": "Optional cursor target before scrolling (last screenshot)."},
-        y={"type": "NUMBER", "description": "Optional cursor target before scrolling (last screenshot)."},
+        x={"type": "NUMBER", "description": "Optional cursor target, 0-1000."},
+        y={"type": "NUMBER", "description": "Optional cursor target, 0-1000."},
     ),
 )
 async def scroll_screen(ctx, fc):
@@ -149,19 +191,17 @@ async def scroll_screen(ctx, fc):
     x = y = None
     if fc.args.get("x") is not None and fc.args.get("y") is not None:
         try:
-            x, y = float(fc.args["x"]), float(fc.args["y"])
+            x, y = geometry.to_screen(float(fc.args["x"]), float(fc.args["y"]))
         except (TypeError, ValueError):
             return "Error: x and y must be numbers."
-        try:
-            x, y, note = await input_injection.resolve_point(ctx, x, y)
-        except Exception:
-            x, y, note = float(fc.args["x"]), float(fc.args["y"]), ""
+        except window_control.WindowError as e:
+            return f"Error: {e}"
     try:
         await input_injection.scroll(x, y, dx, dy)
     except window_control.WindowError as e:
         return f"Error: {e}"
     where = f" at ({round(x)}, {round(y)})" if x is not None else ""
-    return f"Scrolled {direction} {notches} notch{'es' if notches != 1 else ''}{where}.{note}"
+    return f"Scrolled {direction} {notches} notch{'es' if notches != 1 else ''}{where}."
 
 
 @tool(

@@ -53,6 +53,8 @@ tools = [
 # --- CONFIG UPDATE: Enabled Transcription ---
 config = types.LiveConnectConfig(
     response_modalities=["AUDIO"],
+    # Small UI text and icons in screenshots need the extra detail.
+    media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH,
     # We switch these from [] to {} to enable them with default settings
     output_audio_transcription={}, 
     input_audio_transcription={},

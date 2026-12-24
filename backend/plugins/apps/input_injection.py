@@ -1,10 +1,8 @@
 """Clicking, scrolling and typing on the desktop, so the model can act on
 what it sees through the screenshot plugin.
 
-The click and scroll tools take coordinates in the pixel space of the last
-screenshot image (take_screenshot downscales large screens, so coordinates
-are rescaled from the newest saved screenshot automatically - see
-resolve_point()).
+Coordinates here are desktop input coordinates; geometry.py converts the
+model's 0-1000 grid.
 
 Every platform gets a native path where possible:
   - Windows: SendInput, with absolute pointer events over the virtual
@@ -36,14 +34,6 @@ from . import gnome, window_control
 from .errors import WindowError
 
 IS_WINDOWS = sys.platform == "win32"
-
-# take_screenshot sends the model an image shrunk to this edge; coordinates
-# the model picks are in that image, not on the raw screen. Keep in sync with
-# _MAX_IMAGE_EDGE in the screenshot plugin.
-try:
-    from plugins.screenshot import _MAX_IMAGE_EDGE as VIEWED_EDGE
-except Exception:  # the screenshot plugin is optional at runtime
-    VIEWED_EDGE = 1280
 
 MAX_WHEEL_NOTCHES = 10
 
@@ -96,19 +86,6 @@ def direction_to_deltas(direction, notches):
     Positive dy scrolls the view down (wheel towards you)."""
     return {"up": (0, -notches), "down": (0, notches),
             "left": (-notches, 0), "right": (notches, 0)}[direction]
-
-
-def rescale(x, y, real_w, real_h):
-    """Map coordinates from the (possibly downscaled) screenshot image to
-    real screen pixels. Coordinates beyond the viewed image are taken to be
-    real pixels already, so a stale idea of the screenshot size cannot
-    silently displace a click."""
-    scale = min(1.0, VIEWED_EDGE / max(1, max(real_w, real_h)))
-    viewed_w = max(1, round(real_w * scale))
-    viewed_h = max(1, round(real_h * scale))
-    if x <= viewed_w and y <= viewed_h:
-        return x * real_w / viewed_w, y * real_h / viewed_h
-    return x, y
 
 
 def needs_clipboard(text):
@@ -266,11 +243,21 @@ def _try_extension(op, x, y, extra):
 
 def _hypr_movecursor(x, y):
     try:
-        reply = window_control._hyprctl("dispatch", "movecursor", str(int(x)), str(int(y)))
+        # Hyprland with a Lua config reads `dispatch` as Lua; older setups do not.
+        if window_control._hyprctl("dispatch", "hl.dsp.no_op()") == "ok":
+            call = (f"hl.dsp.cursor.move({{ x = {int(x)}, y = {int(y)} }})",)
+        else:
+            call = ("movecursor", str(int(x)), str(int(y)))
+        reply = window_control._hyprctl("dispatch", *call)
     except WindowError as e:
         return False, str(e)
     if reply != "ok":
-        return False, f"Hyprland refused movecursor: {reply}"
+        return False, f"Hyprland refused to move the cursor: {reply}"
+    # A warp alone may not tell the window under the cursor that the pointer
+    # moved, so nudge it there and back.
+    if shutil.which("wlrctl"):
+        _run(["wlrctl", "pointer", "move", "1", "0"])
+        _run(["wlrctl", "pointer", "move", "-1", "0"])
     return True, ""
 
 
@@ -466,29 +453,3 @@ async def scroll(x, y, dx, dy):
 
 async def type_text(text):
     return await asyncio.to_thread(_type_sync, text)
-
-
-async def resolve_point(ctx, x, y):
-    """Interpret (x, y) as pixels of the last screenshot image and rescale
-    them to real screen pixels. Returns (x, y, note)."""
-    x, y = max(0.0, float(x)), max(0.0, float(y))
-    try:
-        from PIL import Image
-
-        await ctx.ensure_project("screenshot")
-        directory = Path(ctx.project_manager.get_current_project_path()) / "screenshots"
-        shots = sorted(directory.glob("shot_*.png"), key=lambda p: p.stat().st_mtime)
-        if not shots:
-            return x, y, ""
-        image = await asyncio.to_thread(Image.open, shots[-1])
-        real_w, real_h = image.size
-        if real_w <= 0 or real_h <= 0:
-            return x, y, ""
-        scaled_x, scaled_y = rescale(x, y, real_w, real_h)
-        if (round(scaled_x), round(scaled_y)) == (round(x), round(y)):
-            return x, y, ""
-        note = (f" Coordinates were rescaled from the screenshot image to the "
-                f"{real_w}x{real_h} screen.")
-        return scaled_x, scaled_y, note
-    except Exception:
-        return x, y, ""  # bookkeeping must never block a click

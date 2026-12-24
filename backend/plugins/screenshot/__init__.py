@@ -31,6 +31,7 @@ from pathlib import Path
 from google.genai import types
 from PIL import Image
 
+from plugins.apps import geometry
 from plugins.base import tool
 
 _MAX_TEXT_CHARS = 6000
@@ -191,6 +192,7 @@ async def _screenshot_dir(ctx) -> Path:
 async def _capture_and_show(ctx):
     """Capture, save, and feed the image to the model. Returns (image, path)."""
     image = await asyncio.wait_for(asyncio.to_thread(_grab_screen), timeout=_CAPTURE_TIMEOUT)
+    await asyncio.to_thread(geometry.remember, image.size)
     directory = await _screenshot_dir(ctx)
     path = directory / f"shot_{time.strftime('%Y%m%d_%H%M%S')}.png"
     await asyncio.to_thread(image.save, path, "PNG")
@@ -223,9 +225,9 @@ async def take_screenshot(ctx, fc):
     except Exception as exc:
         return f"I couldn't capture the screen: {exc}"
 
-    width, height = image.size
     return (
-        f"Screenshot captured ({width}x{height}) and sent to you as an image. "
+        "Screenshot captured and sent to you as an image. Positions on it use a 0-1000 "
+        "grid (0,0 top-left, 1000,1000 bottom-right). "
         f"Saved in the project at '{path.name}' under screenshots/. "
         "Describe only what is visible in this newest image, not earlier screenshots "
         "or memory. If you cannot see it, say so instead of guessing."

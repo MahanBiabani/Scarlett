@@ -8,6 +8,7 @@ if (process.platform === 'win32') {
     app.commandLine.appendSwitch('ignore-gpu-blocklist');
 } else if (process.platform === 'linux') {
     app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
+    app.commandLine.appendSwitch('force-renderer-accessibility');
     app.commandLine.appendSwitch('use-angle', 'gl');
 }
 

@@ -44,24 +44,6 @@ def test_direction_to_deltas_rejects_unknown():
         input_injection.direction_to_deltas("sideways", 3)
 
 
-# ------------------------------------------------------------------ screenshot space
-
-def test_rescale_downscaled_screenshot():
-    # A 1920x1080 screen is shown to the model at 1280x720.
-    x, y = input_injection.rescale(640, 360, 1920, 1080)
-    assert (x, y) == (960.0, 540.0)
-
-
-def test_rescale_small_screenshot_is_identity():
-    # The screenshot was never downscaled, so coordinates pass through.
-    assert input_injection.rescale(300, 200, 1024, 768) == (300.0, 200.0)
-
-
-def test_rescale_coordinates_already_real():
-    # Coordinates beyond the viewed image are taken to be real pixels.
-    assert input_injection.rescale(1500, 900, 1920, 1080) == (1500.0, 900.0)
-
-
 # ------------------------------------------------------------------ error reporting
 
 def test_aggregate_deduplicates_and_hints():
