@@ -19,7 +19,7 @@ Local:   powershell -ExecutionPolicy Bypass -File install.ps1 [options]
 
 Options:
   --shortcut          create a Start Menu shortcut
-  --skip-system       do not install Git, Python, Node.js, FFmpeg, VLC with winget
+  --skip-system       do not install Git, Python, Node.js, FFmpeg, VLC, Tesseract with winget
   --skip-playwright   do not download the Playwright browser
 
 Environment (works with the irm | iex form too):
@@ -107,6 +107,21 @@ if ($SkipSystem) {
     if (-not (Have 'ffmpeg')) { Winget-Install 'Gyan.FFmpeg' 'FFmpeg' }
     if (-not (Find-Vlc)) { Winget-Install 'VideoLAN.VLC' 'VLC' }
     Winget-Install 'Microsoft.VCRedist.2015+.x64' 'Visual C++ Runtime'
+    # Optional, for reading text on screen. Its installer does not add it to PATH.
+    $tessDir = Join-Path $env:ProgramFiles 'Tesseract-OCR'
+    $tessExe = Join-Path $tessDir 'tesseract.exe'
+    if (-not (Have 'tesseract')) {
+        if (-not (Test-Path $tessExe)) { Winget-Install 'UB-Mannheim.TesseractOCR' 'Tesseract OCR' }
+        if (Test-Path $tessExe) {
+            $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+            if (($userPath -split ';') -notcontains $tessDir) {
+                [Environment]::SetEnvironmentVariable('Path', (@($userPath, $tessDir) | Where-Object { $_ }) -join ';', 'User')
+            }
+            Refresh-Path
+        } else {
+            Warn 'Tesseract was not installed; reading text on screen will be unavailable'
+        }
+    }
     Ok 'System tools ready'
 }
 

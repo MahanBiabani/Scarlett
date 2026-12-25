@@ -13,6 +13,7 @@ USE_PROXY=0
 SKIP_SYSTEM=0
 SKIP_PLAYWRIGHT=0
 MAKE_DESKTOP=0
+SETUP_YDOTOOL=0
 
 usage() {
   cat <<'USAGE'
@@ -28,6 +29,7 @@ Options:
   --desktop           create a launcher script and an app-menu entry
   --skip-system       do not install system packages
   --skip-playwright   do not download the Playwright browser
+  --setup-ydotool     give ydotool access to /dev/uinput (adds you to the "input" group)
   -h, --help          show this help
 
 Environment:
@@ -44,6 +46,7 @@ while [ $# -gt 0 ]; do
   --desktop) MAKE_DESKTOP=1 ;;
   --skip-system) SKIP_SYSTEM=1 ;;
   --skip-playwright) SKIP_PLAYWRIGHT=1 ;;
+  --setup-ydotool) SETUP_YDOTOOL=1 ;;
   --dir)
     shift
     [ $# -gt 0 ] || {
@@ -256,6 +259,59 @@ resolve_root() {
   VENV="$ROOT/$VENV_NAME"
 }
 
+# Optional tools for mouse/keyboard control and brightness, chosen by desktop.
+install_desktop_tools() {
+  local desktop="${XDG_CURRENT_DESKTOP:-}"
+  pm_install_optional brightnessctl
+
+  if ! is_wayland; then
+    pm_install_optional xdotool
+    return 0
+  fi
+
+  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    pm_install_optional wlrctl wtype
+    case "$PM" in
+    pacman) pm_install_optional python-gobject at-spi2-core ;;
+    apt) pm_install_optional python3-gi gir1.2-atspi-2.0 at-spi2-core ;;
+    dnf) pm_install_optional python3-gobject at-spi2-core ;;
+    zypper) pm_install_optional python3-gobject at-spi2-core typelib-1_0-Atspi-2_0 ;;
+    esac
+  elif [[ "$desktop" == *KDE* ]]; then
+    pm_install_optional ydotool
+  elif [[ "$desktop" != *GNOME* ]]; then
+    pm_install_optional wlrctl wtype ydotool
+  fi
+}
+
+setup_ydotool() {
+  [ "$SETUP_YDOTOOL" -eq 1 ] || return 0
+  step "ydotool"
+  if [ "$(id -u)" -eq 0 ]; then
+    warn "Run the installer as your normal user to set up ydotool"
+    return 0
+  fi
+  have ydotool || pm_install_optional ydotool
+  have ydotool || { warn "ydotool is not installed, skipping its setup"; return 0; }
+
+  local unit="" u
+  for u in ydotool.service ydotoold.service; do
+    if systemctl --user cat "$u" >/dev/null 2>&1; then unit="$u"; break; fi
+  done
+  if [ -z "$unit" ]; then
+    warn "No ydotool user service found. See 'ydotool setup' in the README"
+    return 0
+  fi
+
+  if echo 'KERNEL=="uinput", MODE="0660", GROUP="input"' | $SUDO tee /etc/udev/rules.d/80-uinput.rules >/dev/null &&
+    $SUDO usermod -aG input "$(id -un)" &&
+    systemctl --user enable "$unit"; then
+    ok "ydotool configured. Reboot before using it"
+  else
+    warn "ydotool setup failed. See 'ydotool setup' in the README"
+  fi
+}
+
 install_system() {
   step "System packages ($PM)"
   if [ "$SKIP_SYSTEM" -eq 1 ]; then
@@ -297,6 +353,7 @@ install_system() {
     is_wayland && pm_install_optional grim
     ;;
   esac
+  install_desktop_tools
   ok "System packages done"
 }
 
@@ -596,6 +653,7 @@ main() {
   setup_proxy
   resolve_root
   install_system
+  setup_ydotool
   ensure_node
   setup_venv
   install_python_deps
