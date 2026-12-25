@@ -24,39 +24,35 @@ Scarlett runs as a small **Electron desktop app** (React frontend) talking to a 
 - [Plugin System](#plugin-system)
 - [Installing Plugins](#installing-plugins)
 - [Getting Started](#getting-started)
-  - [Quick Install](#quick-install-recommended)
-  - [Configure Environment Variables](#4-configure-environment-variables)
-  - [Run It](#5-run-it)
+- [Feature setup](#feature-setup)
 - [Window Control on GNOME](#window-control-on-gnome)
-- [MQTT Broker (Smart Home)](#mqtt-broker-smart-home)
+- [MQTT broker](#mqtt-broker-smart-home)
 - [Writing Your Own Plugin](#writing-your-own-plugin)
-- [Platform Support](#platform-support)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
-- [Credits](#credits)
 - [License](#license)
 
 ---
 
 ## What it can do
 
-Scarlett talks like a person (via Gemini's native-audio model), not a script — she interrupts, jokes, pushes back, and remembers things about you across the conversation. On top of that, she can:
+Scarlett talks like a person (via Gemini's native-audio model), not a script: she interrupts, jokes, pushes back, and remembers things about you across the conversation. On top of that, she can:
 
-- 🗣️ **Real-time voice conversation** — full-duplex audio in/out, live transcription of both sides, camera + screen-share vision so she can see what you see.
-- 🧠 **Persistent memory** — a real long-term memory built on SQLite: durable facts and preferences, habits inferred from repeated behaviour, and one-paragraph summaries of past sessions. It is recalled with hybrid semantic + full-text search, injected into every session, and consolidates conversations automatically in the background. There is also a **Memory browser** window to inspect, search, export and delete everything she knows.
-- ⏰ **Timers & reminders** — countdown timers and clock-time reminders that speak up when they fire, with an always-on system HUD at the top of the screen (presets, custom durations, smooth countdowns, live cancel).
-- 🌤️ **Weather** — current conditions and a 5-day forecast via OpenWeatherMap (`OPENWEATHER_API_KEY`, optional default `WEATHER_CITY`).
-- 📸 **Sight on demand** — captures the screen and shows it to the model, or reads on-screen text with Tesseract OCR (needs the `tesseract-ocr` system package).
-- 🖥️ **System control** — volume, brightness, lock/suspend/shutdown, Wi-Fi, Bluetooth, media keys, and a CPU/RAM/disk/battery health summary.
-- 📅 **Calendar** — reads, creates and deletes Google Calendar events through the same desktop OAuth flow as email.
-- 🖥️ **Computer control** — keyboard/shortcut control, running terminal commands, reading/writing files inside project folders.
-- 🌐 **Web agent** — drives a real browser (Playwright) to complete multi-step tasks, streaming a live view of the page to the UI.
-- 🧊 **CAD generation** — generates and iterates parametric 3D models from natural language (via `build123d`) and shows them in an interactive viewer.
-- 💡 **Smart home** — controls smart lights, door locks and robots over MQTT (see `firmware/`).
-- 📧 **Email** — drafts and sends email in your voice/personality, from just a stated reason (no dictating subject/body).
-- ♟️ **Games** — full interactive chess matches against Scarlett, on-screen boards.
-- 🎵 **Music** — search/play/control a local music library with a synced player UI with navidrome music server.
-- 🧩 **A real plugin system** — every feature above is a self-contained plugin. Adding a new tool means adding a folder; nothing else in the app needs to change. Plugins can be packaged (`.splugin`), shared, and installed through a UI, similar to a tiny extension marketplace.
+- Real-time voice conversation: full-duplex audio in/out, live transcription of both sides, camera + screen-share vision so she can see what you see.
+- Persistent memory: a real long-term memory built on SQLite, durable facts and preferences, habits inferred from repeated behaviour, and one-paragraph summaries of past sessions. It is recalled with hybrid semantic + full-text search, injected into every session, and consolidates conversations automatically in the background. There is also a Memory browser window to inspect, search, export and delete everything she knows.
+- Timers & reminders: countdown timers and clock-time reminders that speak up when they fire, with an always-on system HUD at the top of the screen (presets, custom durations, smooth countdowns, live cancel).
+- Weather: current conditions and a 5-day forecast via OpenWeatherMap (`OPENWEATHER_API_KEY`, optional default `WEATHER_CITY`).
+- Sight on demand: captures the screen and shows it to the model, or reads on-screen text with Tesseract OCR (needs the `tesseract-ocr` system package).
+- System control: volume, brightness, lock/suspend/shutdown, Wi-Fi, Bluetooth, media keys, and a CPU/RAM/disk/battery health summary.
+- Calendar: reads, creates and deletes Google Calendar events through the same desktop OAuth flow as email.
+- Computer control: keyboard/shortcut control, running terminal commands, reading/writing files inside project folders.
+- Web agent: drives a real browser (Playwright) to complete multi-step tasks, streaming a live view of the page to the UI.
+- CAD generation: generates and iterates parametric 3D models from natural language (via `build123d`) and shows them in an interactive viewer.
+- Smart home: controls smart lights, door locks and robots over MQTT (see `firmware/`).
+- Email: drafts and sends email in your voice/personality, from just a stated reason (no dictating subject/body).
+- Games: full interactive chess matches against Scarlett, on-screen boards.
+- Music: search/play/control a local music library with a synced player UI with navidrome music server.
+- A real plugin system: every feature above is a self-contained plugin. Adding a new tool means adding a folder; nothing else in the app needs to change. Plugins can be packaged (`.splugin`), shared, and installed through a UI, similar to a tiny extension marketplace.
 
 ## Architecture
 
@@ -147,78 +143,175 @@ scarlett-cli install <source> [flags]
 
 ## Getting Started
 
-### Quick Install (recommended)
+### Requirements
 
-Scarlett ships with setup that checks for Python/Node/git, ask before installing anything missing, clone the repo if needed, create the virtual environment, install all backend and frontend dependencies, and set up your `.env` file. Nothing is installed silently
+- Python 3.11 to 3.13
+- Node.js 18 or newer, with npm
+- Git
+- A Gemini API key
+- A microphone and speakers (a webcam is needed for vision and face unlock)
+- PortAudio, VLC (libvlc) and FFmpeg
 
-**Linux / macOS:**
+The install scripts set most of this up for you.
+
+### Quick install
+
+Linux:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MahanBiabani/Scarlett/main/install.sh | bash
 ```
 
-***install flags***:  
-
-| Flag | Description |
-|---|---|
-| `--proxy` | Uses the proxy through `proxychains4`. |
-| `--skip-playwright` | Skips Playwright installation. |
-
-
-**Windows (PowerShell):**
-
-At first press Win key on your keyboard then type "PowerShell", run it as Administrator and then paste the line blow and press Enter:
+Windows: open PowerShell as Administrator and run:
 
 ```powershell
 irm https://raw.githubusercontent.com/MahanBiabani/Scarlett/main/install.ps1 | iex
 ```
 
-Tip:  
-```text
-There is no proxy flag for windows
+Read a script before piping it into your shell. Useful `install.sh` options:
+
+| Option | Description |
+|---|---|
+| `--proxy` | Run downloads through `proxychains4` (Linux only) |
+| `--skip-system` | Do not install system packages |
+| `--skip-playwright` | Do not download the Playwright browser |
+| `--setup-ydotool` | Set up `ydotool` access to `/dev/uinput` (KDE Wayland) |
+
+### Manual install
+
+Install the system packages first. On Arch:
+
+```bash
+sudo pacman -S --needed base-devel python tk portaudio nss vlc vlc-plugins-all ffmpeg nodejs npm
 ```
 
+On Debian or Ubuntu:
 
-> As with any script you pipe into your shell, it's worth opening the file and reading it first if you want to know exactly what it does before running it.
+```bash
+sudo apt install build-essential python3-venv python3-dev python3-tk portaudio19-dev libvlc-dev vlc libnss3 ffmpeg nodejs npm
+```
 
+Then:
 
-### 4. Configure environment variables
+```bash
+git clone https://github.com/MahanBiabani/Scarlett
+cd Scarlett
+python -m venv Scarlett_env
+source Scarlett_env/bin/activate
+pip install -r requirements.txt
+python -m playwright install chromium
+npm install
+cp backend/.env.example backend/.env
+```
 
-Environment variables are set up in **two stages** — a starter file first, then the actual values through the app's UI:
+On Windows, activate with `.\Scarlett_env\Scripts\Activate.ps1` and also run `pip install pycaw comtypes` (volume control).
 
-2. Start Scarlett once (see [Run it](#5-run-it) below).
-3. Click the **settings icon** in the toolbar → **Full Settings** → find the **.env** section.
-4. Set the values with your own
-> Only `GEMINI_API_KEY` is strictly required to get Scarlett talking. Everything else in the table above just unlocks the matching plugin (weather, email, music) — leave them blank and those plugins simply won't work until you fill them in.
+Optional: `pip install pypdf` lets the Telegram bot read PDF files. `pip install imageio-ffmpeg` works if you cannot install FFmpeg system-wide.
 
-### 5. Run it
+### NixOS / Nix
 
-first activate 'Scarlett_env' on the terminal
+`nix develop` opens a development shell. The flake does not include `build123d` or `mediapipe`, so CAD generation and face unlock are not available there.
 
-**Normal mode** — one command, starts everything:
+### Configuration
+
+Set `GEMINI_API_KEY` in `backend/.env`. It is the only required value. After the first start you can also edit this file under Settings, Full Settings, Environment Variables. Restart Scarlett after changing keys.
+
+| Variable | Used for |
+|---|---|
+| `GEMINI_API_KEY` | Required |
+| `USER_NAME`, `USER_KNOWN_AS` | How Scarlett knows and addresses you |
+| `OS` | `Windows` or `Linux` |
+| `OPENWEATHER_API_KEY`, `WEATHER_CITY` | Weather |
+| `NAVIDROME_URL`, `NAVIDROME_USER`, `NAVIDROME_PASS` | Music |
+| `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD` | Smart home |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_IDS`, `TELEGRAM_APPROVAL_PASSWORD` | Telegram bot |
+| `FFMPEG_PATH` | FFmpeg location, if it is not on PATH |
+| `PROJECTS_FOLDER` | Where project files are stored |
+| `SCREENSHOT_BACKEND` | Force a specific screenshot tool |
+
+Memory and Telegram tuning options are documented in `backend/.env.example`.
+
+### Run
+
+Activate the virtual environment first (Electron starts the backend with the `python` found on PATH):
 
 ```bash
 npm run dev
 ```
 
-This runs `vite` and `electron .` together (via `concurrently` + `wait-on`), so the Electron window opens automatically once the Vite dev server on port `5173` is ready. It also launches the backend.
+To see backend logs separately, start `python backend/server.py` in one terminal and `npm run dev` in another. For a production build use `npm run build`, then `npm start`.
 
-**Developer mode** — two terminals, useful if you want backend logs separate from the frontend:
+## Feature setup
+
+### Gmail and Google Calendar
+
+1. In Google Cloud Console, create a project and enable the Gmail API and the Google Calendar API.
+2. Configure the OAuth consent screen and add your account as a test user.
+3. Create an OAuth client of type "Desktop app" and download its JSON file.
+4. Save it as `backend/plugins/email/credentials.json`. The calendar plugin can use the same file.
+
+A browser window asks for consent on first use, and a `token.json` is saved next to the plugin. Never commit either file.
+
+### Music
+
+Run a [Navidrome](https://www.navidrome.org/) server with your library and set the three `NAVIDROME_*` variables. The default URL is `http://localhost:4533`. VLC must be installed.
+
+### Telegram bot
+
+Create a bot with @BotFather and set `TELEGRAM_BOT_TOKEN`. Send the bot a message, copy your numeric id from the `[Telegram] Blocked ...` log line into `TELEGRAM_ALLOWED_USER_IDS`, then restart. Set `TELEGRAM_APPROVAL_PASSWORD` to approve sensitive tools from Telegram.
+
+### Face unlock
+
+Capture your reference photo (press `s` or Space), then enable face authentication in Settings:
 
 ```bash
-# terminal 1 — backend
-python backend/server.py         # serves on http://127.0.0.1:8000
-
-# terminal 2 — frontend + Electron shell
-npm run dev
+python backend/capture_face.py
 ```
 
-Other useful scripts:
+The photo is stored as `backend/reference.jpg`. The face model is downloaded automatically if it is missing.
+
+### 3D printing
+
+Install OrcaSlicer or PrusaSlicer for slicing. The printer must run OctoPrint, Moonraker or PrusaLink and be reachable on your network.
+
+### Linux system tools
+
+These are only needed for the matching features.
+
+| Feature | Tools |
+|---|---|
+| Volume, brightness | `pactl`, `brightnessctl` |
+| Wi-Fi, Bluetooth, media keys, lock | `nmcli`, `bluetoothctl`, `playerctl`, `loginctl` |
+| Screenshots | `grim`, `gnome-screenshot`, `spectacle` or `scrot` |
+| Reading text on screen | `tesseract` with English data |
+| Mouse and keyboard on Hyprland | `wlrctl`, `wtype` |
+| Mouse and keyboard on KDE Wayland | `ydotool` (with `ydotoold` running) or `dotool` |
+| Mouse and keyboard on X11 | `xdotool` |
+
+The Linux install script tries to install `brightnessctl` and the input tools that match your desktop (`dotool` is not included). For `ydotool`, run it with `--setup-ydotool` or follow the steps below.
+
+#### ydotool setup
+
+`ydotool` needs its daemon running and access to `/dev/uinput`. Use version 1.0 or newer. On Arch:
 
 ```bash
-npm run build   # production Vite build
-npm start       # production Electron start
+sudo pacman -S ydotool
+echo 'KERNEL=="uinput", MODE="0660", GROUP="input"' | sudo tee /etc/udev/rules.d/80-uinput.rules
+sudo usermod -aG input "$USER"
+systemctl --user enable ydotool.service
 ```
+
+Reboot, then test with `ydotool type hello`. Members of the `input` group can read all keyboard input, so only do this on your own machine. Other distributions may run the daemon as a system service; in that case your user needs access to its socket (`YDOTOOL_SOCKET`).
+
+#### Clicking by description on Hyprland
+
+Scarlett can find controls through the accessibility tree. This uses the system Python (`/usr/bin/python`), not the virtual environment:
+
+```bash
+sudo pacman -S python-gobject at-spi2-core
+```
+
+Without these, she falls back to locating targets from a screenshot.
 
 ## Window Control on GNOME
 
@@ -247,3 +340,70 @@ Scarlett can list, focus, fullscreen, minimize, move and close windows, and also
 If `gnome-extensions info scarlett-windows@scarlett` reports an error or "out of date", your GNOME version may not be supported yet. After updating Scarlett, copy the extension again and log out and in.
 
 > While the extension is enabled, any program on your session bus can read window titles, control windows, and inject mouse and keyboard input. To turn it off: `gnome-extensions disable scarlett-windows@scarlett`
+
+## MQTT broker (smart home)
+
+Smart devices talk to Scarlett through an MQTT broker such as Mosquitto. The installers do not set it up.
+
+```bash
+sudo pacman -S mosquitto        # or: sudo apt install mosquitto
+sudo mosquitto_passwd -c /etc/mosquitto/passwd scarlett
+sudo chown mosquitto: /etc/mosquitto/passwd
+```
+
+Add these lines to `/etc/mosquitto/mosquitto.conf` (on Debian and Ubuntu, use a new file such as `/etc/mosquitto/conf.d/scarlett.conf`):
+
+```
+listener 1883
+allow_anonymous false
+password_file /etc/mosquitto/passwd
+```
+
+```bash
+sudo systemctl enable mosquitto
+sudo systemctl restart mosquitto
+```
+
+Put the same user and password in `backend/.env`. Allow port 1883 from your local network only.
+
+### Devices
+
+- ESP8266 (NodeMCU): open `firmware/scarlett_node/scarlett_node.ino` in Arduino IDE, install PubSubClient and ArduinoJson 7, choose the mode (RGB, relay or door), fill in Wi-Fi and MQTT details, and upload. `MQTT_HOST` must be the LAN IP of the broker, not `127.0.0.1`.
+- Robot on a Raspberry Pi: `firmware/robot_bridge.py` forwards MQTT commands to a robot server on port 5000, which is not part of this repository. It needs `paho-mqtt`, `requests`, and the `MQTT_HOST`, `MQTT_USER` and `MQTT_PASSWORD` environment variables.
+
+## Writing your own plugin
+
+Create `backend/plugins/hello/` with a `plugin.json` (see an existing plugin for the fields) and an `__init__.py`:
+
+```python
+from plugins.base import tool
+
+@tool(
+    name="say_hello",
+    description="Greets someone by name.",
+    parameters={
+        "type": "OBJECT",
+        "properties": {"name": {"type": "STRING"}},
+        "required": ["name"],
+    },
+)
+async def say_hello(ctx, fc):
+    return f"Hello, {fc.args['name']}"
+```
+
+Restart Scarlett to load it. Set `requires_confirmation=True` for anything destructive. An optional `GUIDE.md` in the same folder gives the model usage details.
+
+## Troubleshooting
+
+- The window opens but the backend does not start: activate `Scarlett_env` before `npm run dev`, or run `python backend/server.py` to see the error.
+- Smart devices do not appear: check that Mosquitto is running and that the credentials match.
+- Email or calendar fails: check `credentials.json` and that your account is a test user.
+- The web agent cannot start a browser: run `python -m playwright install chromium`.
+
+## Contributing
+
+Issues and pull requests are welcome. Questions can go to the [Discord server](https://discord.gg/eha6uj52h).
+
+## License
+
+[MIT](LICENSE)
